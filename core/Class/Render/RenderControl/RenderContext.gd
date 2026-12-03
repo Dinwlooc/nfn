@@ -5,6 +5,8 @@ class_name RenderContext
 
 ## 公共视角的玩家 id
 const PUBLIC_PLAYER_ID: int = 1
+## 公共渲染数据键：角色的渲染色系数据（按玩家 id 分区，值存 CharacterProfile）
+const KEY_CHARACTER_COLOR_SCHEME: StringName = &"nfn:character_color_scheme"
 ## 区域管理器
 var area_manager: RenderAreaManager
 ## 渲染项管理器
@@ -16,6 +18,10 @@ var operation_manager: OperationManager
 ## 文本管理器
 var text_manager: CenterTextManager
 
+## 公共渲染数据字典：键取命名空间（如 "nfn:character_color_scheme:<玩家 id>"），值为数据类实例
+var render_data: Dictionary[StringName, Variant] = {}
+## 公共渲染数据变更（参数为被写入或注销的键）
+signal render_data_changed(key: StringName)
 ## 构造：创建三个默认管理器
 func _init() -> void:
 	area_manager = RenderAreaManager.new()
@@ -296,3 +302,38 @@ func set_operation_manager(manager: OperationManager) -> void:
 ## 取操作请求管理器
 func get_operation_manager() -> OperationManager:
 	return operation_manager
+
+# ================= 公共渲染数据 =================
+## 写入公共渲染数据（同键覆盖并广播；每个键只放一个数据类实例）
+## @side_effect
+func register_render_data(key: StringName, value: Variant) -> void:
+	render_data[key] = value
+	render_data_changed.emit(key)
+
+## 注销公共渲染数据（缺失时忽略，注销成功时广播）
+## @side_effect
+func unregister_render_data(key: StringName) -> void:
+	if not render_data.has(key):
+		return
+	render_data.erase(key)
+	render_data_changed.emit(key)
+
+## 取公共渲染数据（缺失时返回 null）
+## @nullable_pure
+func get_render_data(key: StringName) -> Variant:
+	return render_data.get(key, null)
+
+## 清空公共渲染数据
+## @side_effect
+func clear_render_data() -> void:
+	var keys: Array[StringName] = []
+	for key: StringName in render_data:
+		keys.append(key)
+	render_data.clear()
+	for key: StringName in keys:
+		render_data_changed.emit(key)
+
+## 组合角色渲染色系数据的键：命名空间加玩家 id
+## @pure
+static func character_color_scheme_key(player_id: int) -> StringName:
+	return StringName("%s:%d" % [KEY_CHARACTER_COLOR_SCHEME, player_id])

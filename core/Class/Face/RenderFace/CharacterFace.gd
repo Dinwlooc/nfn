@@ -21,3 +21,18 @@ func set_mirrored(_flip_h: bool) -> void:
 ## @hook
 func sync_anchor() -> void:
 	pass
+
+#==query==
+## 取本角色的渲染配置；基类无配置，由子类覆写。
+## @nullable_pure
+func get_character_profile() -> CharacterProfile:
+	return null
+
+#==color_scheme==
+## 把本角色的渲染色系数据登记到渲染上下文的公共数据（键按玩家 id 分区）。
+## @side_effect
+func register_render_color_scheme(context: RenderContext, player_id: int) -> void:
+	var scheme: CharacterProfile = get_character_profile()
+	if context == null or scheme == null:
+		return
+	context.register_render_data(RenderContext.character_color_scheme_key(player_id), scheme)

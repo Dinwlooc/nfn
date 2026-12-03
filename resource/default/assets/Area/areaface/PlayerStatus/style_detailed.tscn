@@ -1,0 +1,979 @@
+[gd_scene format=3 uid="uid://cy0ecut0qp5eh"]
+
+[sub_resource type="StyleBoxFlat" id="sbBackPlate"]
+bg_color = Color(0.08, 0.04, 0.02, 0.72)
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(0.992157, 0.113725, 0, 0.98)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+corner_detail = 3
+shadow_color = Color(0, 0, 0, 0.55)
+shadow_size = 6
+anti_aliasing = false
+
+[sub_resource type="StyleBoxFlat" id="sbBackOuter"]
+bg_color = Color(0, 0, 0, 0)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(1, 0.58, 0.16, 0.6)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+corner_detail = 2
+shadow_color = Color(1, 0.58, 0.16, 0.18)
+shadow_size = 3
+anti_aliasing = false
+
+[sub_resource type="StyleBoxFlat" id="sbBackMid"]
+bg_color = Color(0, 0, 0, 0)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(1, 0.58, 0.16, 0.42)
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_right = 3
+corner_radius_bottom_left = 3
+corner_detail = 2
+anti_aliasing = false
+
+[sub_resource type="StyleBoxFlat" id="sbBackInner"]
+bg_color = Color(0, 0, 0, 0)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(1, 0.95, 0.88, 0.14)
+corner_radius_top_left = 2
+corner_radius_top_right = 2
+corner_radius_bottom_right = 2
+corner_radius_bottom_left = 2
+corner_detail = 1
+anti_aliasing = false
+
+[sub_resource type="StyleBoxFlat" id="sbStrataTop"]
+bg_color = Color(0.99, 0.1, 0, 0.4)
+shadow_color = Color(0.99, 0.1, 0, 0.45)
+shadow_size = 2
+
+[sub_resource type="StyleBoxFlat" id="sbStrataBottom"]
+bg_color = Color(0.7, 0.3, 1, 0.34)
+shadow_color = Color(0.7, 0.3, 1, 0.4)
+shadow_size = 2
+
+[sub_resource type="StyleBoxFlat" id="sbDiagOuter"]
+bg_color = Color(1, 0.58, 0.16, 0.88)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(1, 0.74, 0.22, 0.9)
+shadow_color = Color(0.99, 0.1, 0, 0.55)
+shadow_size = 2
+anti_aliasing = false
+
+[sub_resource type="StyleBoxFlat" id="sbDiagInner"]
+bg_color = Color(0.99, 0.1, 0, 0.42)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.992157, 0.113725, 0, 0.6)
+anti_aliasing = false
+
+[sub_resource type="StyleBoxFlat" id="sbGridFrame"]
+bg_color = Color(0, 0, 0, 0)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0, 1, 1, 0.14)
+shadow_color = Color(0, 1, 1, 0.1)
+shadow_size = 2
+anti_aliasing = false
+
+[sub_resource type="StyleBoxFlat" id="sbGridMinor"]
+bg_color = Color(0, 1, 1, 0.14)
+
+[sub_resource type="StyleBoxFlat" id="sbGridMajor"]
+bg_color = Color(0, 1, 1, 0.3)
+shadow_color = Color(0, 1, 1, 0.3)
+shadow_size = 2
+
+[sub_resource type="StyleBoxFlat" id="sbTickMinor"]
+bg_color = Color(0, 1, 1, 0.28)
+
+[sub_resource type="StyleBoxFlat" id="sbTickMajor"]
+bg_color = Color(0, 1, 1, 0.64)
+shadow_color = Color(0, 1, 1, 0.4)
+shadow_size = 2
+
+[sub_resource type="StyleBoxFlat" id="sbBrOutertl"]
+bg_color = Color(0, 0, 0, 0)
+border_width_left = 3
+border_width_top = 3
+border_color = Color(1, 0.58, 0.16, 0.92)
+corner_radius_top_left = 4
+corner_detail = 2
+shadow_color = Color(0, 0, 0, 0.45)
+shadow_size = 2
+anti_aliasing = false
+
+[sub_resource type="StyleBoxFlat" id="sbBrOutertr"]
+bg_color = Color(0, 0, 0, 0)
+border_width_top = 3
+border_width_right = 3
+border_color = Color(1, 0.58, 0.16, 0.92)
+corner_radius_top_right = 4
+corner_detail = 2
+shadow_color = Color(0, 0, 0, 0.45)
+shadow_size = 2
+anti_aliasing = false
+
+[sub_resource type="StyleBoxFlat" id="sbBrOuterbl"]
+bg_color = Color(0, 0, 0, 0)
+border_width_left = 3
+border_width_bottom = 3
+border_color = Color(1, 0.58, 0.16, 0.92)
+corner_radius_bottom_left = 4
+corner_detail = 2
+shadow_color = Color(0, 0, 0, 0.45)
+shadow_size = 2
+anti_aliasing = false
+
+[sub_resource type="StyleBoxFlat" id="sbBrOuterbr"]
+bg_color = Color(0, 0, 0, 0)
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(1, 0.58, 0.16, 0.92)
+corner_radius_bottom_right = 4
+corner_detail = 2
+shadow_color = Color(0, 0, 0, 0.45)
+shadow_size = 2
+anti_aliasing = false
+
+[sub_resource type="StyleBoxFlat" id="sbBrInnertl"]
+bg_color = Color(0, 0, 0, 0)
+border_width_left = 1
+border_width_top = 1
+border_color = Color(0.99, 0.1, 0, 0.5)
+corner_radius_top_left = 2
+corner_detail = 1
+anti_aliasing = false
+
+[sub_resource type="StyleBoxFlat" id="sbBrInnertr"]
+bg_color = Color(0, 0, 0, 0)
+border_width_top = 1
+border_width_right = 1
+border_color = Color(0.99, 0.1, 0, 0.5)
+corner_radius_top_right = 2
+corner_detail = 1
+anti_aliasing = false
+
+[sub_resource type="StyleBoxFlat" id="sbBrInnerbl"]
+bg_color = Color(0, 0, 0, 0)
+border_width_left = 1
+border_width_bottom = 1
+border_color = Color(0.99, 0.1, 0, 0.5)
+corner_radius_bottom_left = 2
+corner_detail = 1
+anti_aliasing = false
+
+[sub_resource type="StyleBoxFlat" id="sbBrInnerbr"]
+bg_color = Color(0, 0, 0, 0)
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.99, 0.1, 0, 0.5)
+corner_radius_bottom_right = 2
+corner_detail = 1
+anti_aliasing = false
+
+[sub_resource type="StyleBoxFlat" id="sbSegA"]
+bg_color = Color(1, 0.58, 0.16, 0.45)
+border_width_left = 1
+border_color = Color(1, 0.74, 0.22, 0.5)
+shadow_color = Color(1, 0.58, 0.16, 0.35)
+shadow_size = 2
+anti_aliasing = false
+
+[sub_resource type="StyleBoxFlat" id="sbSegB"]
+bg_color = Color(0.99, 0.1, 0, 0.34)
+shadow_color = Color(0.99, 0.1, 0, 0.3)
+shadow_size = 2
+
+[sub_resource type="StyleBoxFlat" id="sbSegC"]
+bg_color = Color(0.7, 0.3, 1, 0.28)
+
+[sub_resource type="StyleBoxFlat" id="sbHighlightEdge"]
+bg_color = Color(1, 0.74, 0.22, 0.26)
+border_width_left = 1
+border_color = Color(1, 0.95, 0.88, 0.4)
+anti_aliasing = false
+
+[sub_resource type="StyleBoxFlat" id="sbCrestBar"]
+bg_color = Color(1, 0.58, 0.16, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.992157, 0.113725, 0, 1)
+corner_radius_top_left = 3
+corner_radius_top_right = 1
+corner_radius_bottom_right = 1
+corner_radius_bottom_left = 3
+corner_detail = 2
+shadow_color = Color(0.99, 0.1, 0, 0.55)
+shadow_size = 4
+anti_aliasing = false
+
+[sub_resource type="StyleBoxFlat" id="sbCrestCap"]
+bg_color = Color(1, 0.95, 0.88, 0.85)
+shadow_color = Color(1, 1, 1, 0.45)
+shadow_size = 3
+
+[sub_resource type="StyleBoxFlat" id="sbCrestUnderline"]
+bg_color = Color(0.99, 0.1, 0, 0.5)
+
+[sub_resource type="StyleBoxFlat" id="sbRelayBar"]
+bg_color = Color(0.7, 0.3, 1, 0.5)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.8, 0.2, 0.8, 0.7)
+shadow_color = Color(0.7, 0.3, 1, 0.4)
+shadow_size = 2
+anti_aliasing = false
+
+[sub_resource type="StyleBoxFlat" id="sbHighlightCore"]
+bg_color = Color(1, 0.95, 0.88, 0.62)
+shadow_color = Color(1, 1, 1, 0.5)
+shadow_size = 3
+
+[sub_resource type="StyleBoxFlat" id="sbScanline"]
+bg_color = Color(1, 0.95, 0.88, 0.12)
+
+[node name="StyleDetailed" type="Control" unique_id=890993124]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="BackBand" type="Control" parent="." unique_id=1637565838]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="BackPlate" type="Panel" parent="BackBand" unique_id=1840733619]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("sbBackPlate")
+
+[node name="BackOutlineOuter" type="Panel" parent="BackBand" unique_id=1986523275]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 3.0
+offset_top = 3.0
+offset_right = -3.0
+offset_bottom = -3.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("sbBackOuter")
+
+[node name="BackOutlineMid" type="Panel" parent="BackBand" unique_id=92604423]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 7.0
+offset_top = 27.0
+offset_right = -7.0
+offset_bottom = -3.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("sbBackMid")
+
+[node name="BackOutlineInner" type="Panel" parent="BackBand" unique_id=941619656]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 11.0
+offset_top = 3.0
+offset_right = -11.0
+offset_bottom = -3.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("sbBackInner")
+
+[node name="StrataTop" type="Panel" parent="BackBand" unique_id=643948334]
+layout_mode = 1
+anchors_preset = -1
+anchor_top = 1.0
+anchor_right = 0.3
+anchor_bottom = 1.0
+offset_left = 14.0
+offset_top = -24.0
+offset_bottom = -22.0
+grow_vertical = 0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("sbStrataTop")
+
+[node name="StrataBottom" type="Panel" parent="BackBand" unique_id=227451841]
+layout_mode = 1
+anchors_preset = -1
+anchor_left = 0.7
+anchor_top = 1.0
+anchor_right = 0.9
+anchor_bottom = 1.0
+offset_top = -24.0
+offset_bottom = -22.0
+grow_vertical = 0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("sbStrataBottom")
+
+[node name="DiagOuterTL" type="Panel" parent="BackBand" unique_id=2068860133]
+layout_mode = 1
+offset_left = 4.0
+offset_top = 4.0
+offset_right = 18.0
+offset_bottom = 6.0
+rotation = 0.785398
+mouse_filter = 2
+theme_override_styles/panel = SubResource("sbDiagOuter")
+
+[node name="DiagOuterTR" type="Panel" parent="BackBand" unique_id=1141588410]
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -18.0
+offset_top = 4.0
+offset_right = -4.0
+offset_bottom = 6.0
+grow_horizontal = 0
+rotation = -0.785398
+pivot_offset = Vector2(14, 0)
+mouse_filter = 2
+theme_override_styles/panel = SubResource("sbDiagOuter")
+
+[node name="DiagOuterBL" type="Panel" parent="BackBand" unique_id=800374505]
+layout_mode = 1
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 4.0
+offset_top = -6.0
+offset_right = 18.0
+offset_bottom = -4.0
+grow_vertical = 0
+rotation = -0.785398
+mouse_filter = 2
+theme_override_styles/panel = SubResource("sbDiagOuter")
+
+[node name="DiagOuterBR" type="Panel" parent="BackBand" unique_id=886821235]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -18.0
+offset_top = -6.0
+offset_right = -4.0
+offset_bottom = -4.0
+grow_horizontal = 0
+grow_vertical = 0
+rotation = 0.785398
+pivot_offset = Vector2(14, 0)
+mouse_filter = 2
+theme_override_styles/panel = SubResource("sbDiagOuter")
+
+[node name="DiagInnerTL" type="Panel" parent="BackBand" unique_id=2081265689]
+layout_mode = 1
+offset_left = 9.0
+offset_top = 9.0
+offset_right = 18.0
+offset_bottom = 11.0
+rotation = 0.785398
+mouse_filter = 2
+theme_override_styles/panel = SubResource("sbDiagInner")
+
+[node name="DiagInnerTR" type="Panel" parent="BackBand" unique_id=1088126580]
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -18.0
+offset_top = 9.0
+offset_right = -9.0
+offset_bottom = 11.0
+grow_horizontal = 0
+rotation = -0.785398
+pivot_offset = Vector2(9, 0)
+mouse_filter = 2
+theme_override_styles/panel = SubResource("sbDiagInner")
+
+[node name="DiagInnerBL" type="Panel" parent="BackBand" unique_id=1714493824]
+layout_mode = 1
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 9.0
+offset_top = -11.0
+offset_right = 18.0
+offset_bottom = -9.0
+grow_vertical = 0
+rotation = -0.785398
+mouse_filter = 2
+theme_override_styles/panel = SubResource("sbDiagInner")
+
+[node name="DiagInnerBR" type="Panel" parent="BackBand" unique_id=1277344367]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -18.0
+offset_top = -11.0
+offset_right = -9.0
+offset_bottom = -9.0
+grow_horizontal = 0
+grow_vertical = 0
+rotation = 0.785398
+pivot_offset = Vector2(9, 0)
+mouse_filter = 2
+theme_override_styles/panel = SubResource("sbDiagInner")
+
+[node name="GridBand" type="Control" parent="." unique_id=631746692]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="GridFrame" type="Panel" parent="GridBand" unique_id=1124783303]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 2.0
+offset_top = 2.0
+offset_right = -2.0
+offset_bottom = -2.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("sbGridFrame")
+
+[node name="VMinorLeft" type="Panel" parent="GridBand" unique_id=1168096156]
+layout_mode = 1
+anchors_preset = 9
+anchor_bottom = 1.0
+offset_left = 6.0
+offset_top = 30.0
+offset_right = 7.0
+offset_bottom = -30.0
+grow_vertical = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("sbGridMinor")
+
+[node name="VMajor" type="Panel" parent="GridBand" unique_id=2039895967]
+layout_mode = 1
+anchors_preset = 9
+anchor_bottom = 1.0
+offset_left = 9.0
+offset_top = 34.0
+offset_right = 11.0
+offset_bottom = -34.0
+grow_vertical = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("sbGridMajor")
+
+[node name="VMinorRight" type="Panel" parent="GridBand" unique_id=1590190765]
+layout_mode = 1
+anchors_preset = 11
+anchor_left = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -3.0
+offset_top = 30.0
+offset_right = -2.0
+offset_bottom = -30.0
+grow_horizontal = 0
+grow_vertical = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("sbGridMinor")
+
+[node name="HMinorTop" type="Panel" parent="GridBand" unique_id=1143714231]
+layout_mode = 1
+anchors_preset = -1
+anchor_left = 0.66
+anchor_right = 0.94
+offset_top = 28.0
+offset_bottom = 29.0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("sbGridMinor")
+
+[node name="HMinorBottom" type="Panel" parent="GridBand" unique_id=1347913864]
+layout_mode = 1
+anchors_preset = -1
+anchor_left = 0.06
+anchor_top = 1.0
+anchor_right = 0.3
+anchor_bottom = 1.0
+offset_top = -30.0
+offset_bottom = -29.0
+grow_vertical = 0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("sbGridMinor")
+
+[node name="TickTop1" type="Panel" parent="GridBand" unique_id=145500633]
+layout_mode = 1
+anchors_preset = -1
+anchor_left = 0.66
+anchor_right = 0.66
+offset_left = -0.5
+offset_top = 1.0
+offset_right = 0.5
+offset_bottom = 4.0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("sbTickMinor")
+
+[node name="TickTop2" type="Panel" parent="GridBand" unique_id=1541303867]
+layout_mode = 1
+anchors_preset = -1
+anchor_left = 0.735
+anchor_right = 0.735
+offset_left = -0.5
+offset_top = 1.0
+offset_right = 0.5
+offset_bottom = 4.0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("sbTickMinor")
+
+[node name="TickTop3" type="Panel" parent="GridBand" unique_id=2085800341]
+layout_mode = 1
+anchors_preset = -1
+anchor_left = 0.81
+anchor_right = 0.81
+offset_left = -0.5
+offset_top = 1.0
+offset_right = 0.5
+offset_bottom = 6.0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("sbTickMajor")
+
+[node name="TickTop4" type="Panel" parent="GridBand" unique_id=2012796837]
+layout_mode = 1
+anchors_preset = -1
+anchor_left = 0.885
+anchor_right = 0.885
+offset_left = -0.5
+offset_top = 1.0
+offset_right = 0.5
+offset_bottom = 4.0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("sbTickMinor")
+
+[node name="TickTop5" type="Panel" parent="GridBand" unique_id=2037811367]
+layout_mode = 1
+anchors_preset = -1
+anchor_left = 0.96
+anchor_right = 0.96
+offset_left = -0.5
+offset_top = 1.0
+offset_right = 0.5
+offset_bottom = 4.0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("sbTickMinor")
+
+[node name="TickBottom1" type="Panel" parent="GridBand" unique_id=52529825]
+layout_mode = 1
+anchors_preset = -1
+anchor_left = 0.08
+anchor_top = 1.0
+anchor_right = 0.08
+anchor_bottom = 1.0
+offset_left = -0.5
+offset_top = -4.0
+offset_right = 0.5
+offset_bottom = -1.0
+grow_vertical = 0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("sbTickMinor")
+
+[node name="TickBottom2" type="Panel" parent="GridBand" unique_id=1002217465]
+layout_mode = 1
+anchors_preset = -1
+anchor_left = 0.2
+anchor_top = 1.0
+anchor_right = 0.2
+anchor_bottom = 1.0
+offset_left = -0.5
+offset_top = -4.0
+offset_right = 0.5
+offset_bottom = -1.0
+grow_vertical = 0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("sbTickMinor")
+
+[node name="TickBottom3" type="Panel" parent="GridBand" unique_id=1425133842]
+layout_mode = 1
+anchors_preset = -1
+anchor_left = 0.32
+anchor_top = 1.0
+anchor_right = 0.32
+anchor_bottom = 1.0
+offset_left = -0.5
+offset_top = -7.0
+offset_right = 0.5
+offset_bottom = -1.0
+grow_vertical = 0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("sbTickMajor")
+
+[node name="TickBottom4" type="Panel" parent="GridBand" unique_id=1180259611]
+layout_mode = 1
+anchors_preset = -1
+anchor_left = 0.7
+anchor_top = 1.0
+anchor_right = 0.7
+anchor_bottom = 1.0
+offset_left = -0.5
+offset_top = -4.0
+offset_right = 0.5
+offset_bottom = -1.0
+grow_vertical = 0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("sbTickMinor")
+
+[node name="TickBottom5" type="Panel" parent="GridBand" unique_id=1273588465]
+layout_mode = 1
+anchors_preset = -1
+anchor_left = 0.88
+anchor_top = 1.0
+anchor_right = 0.88
+anchor_bottom = 1.0
+offset_left = -0.5
+offset_top = -4.0
+offset_right = 0.5
+offset_bottom = -1.0
+grow_vertical = 0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("sbTickMinor")
+
+[node name="BracketBand" type="Control" parent="." unique_id=609444320]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="BracketOuterTL" type="Panel" parent="BracketBand" unique_id=722583344]
+layout_mode = 1
+offset_left = 3.0
+offset_top = 3.0
+offset_right = 22.0
+offset_bottom = 22.0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("sbBrOutertl")
+
+[node name="BracketOuterTR" type="Panel" parent="BracketBand" unique_id=1370185018]
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -22.0
+offset_top = 3.0
+offset_right = -3.0
+offset_bottom = 22.0
+grow_horizontal = 0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("sbBrOutertr")
+
+[node name="BracketOuterBL" type="Panel" parent="BracketBand" unique_id=1106601926]
+layout_mode = 1
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 3.0
+offset_top = -22.0
+offset_right = 22.0
+offset_bottom = -3.0
+grow_vertical = 0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("sbBrOuterbl")
+
+[node name="BracketOuterBR" type="Panel" parent="BracketBand" unique_id=235809077]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -22.0
+offset_top = -22.0
+offset_right = -3.0
+offset_bottom = -3.0
+grow_horizontal = 0
+grow_vertical = 0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("sbBrOuterbr")
+
+[node name="BracketInnerTL" type="Panel" parent="BracketBand" unique_id=1235405765]
+layout_mode = 1
+offset_left = 9.0
+offset_top = 9.0
+offset_right = 17.0
+offset_bottom = 17.0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("sbBrInnertl")
+
+[node name="BracketInnerTR" type="Panel" parent="BracketBand" unique_id=782472504]
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -17.0
+offset_top = 9.0
+offset_right = -9.0
+offset_bottom = 17.0
+grow_horizontal = 0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("sbBrInnertr")
+
+[node name="BracketInnerBL" type="Panel" parent="BracketBand" unique_id=622122522]
+layout_mode = 1
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 9.0
+offset_top = -17.0
+offset_right = 17.0
+offset_bottom = -9.0
+grow_vertical = 0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("sbBrInnerbl")
+
+[node name="BracketInnerBR" type="Panel" parent="BracketBand" unique_id=1989762249]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -17.0
+offset_top = -17.0
+offset_right = -9.0
+offset_bottom = -9.0
+grow_horizontal = 0
+grow_vertical = 0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("sbBrInnerbr")
+
+[node name="SegmentBottomA" type="Panel" parent="BracketBand" unique_id=1340321898]
+layout_mode = 1
+anchors_preset = -1
+anchor_left = 0.06
+anchor_top = 1.0
+anchor_right = 0.3
+anchor_bottom = 1.0
+offset_top = -22.0
+offset_bottom = -18.0
+grow_vertical = 0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("sbSegA")
+
+[node name="SegmentBottomB" type="Panel" parent="BracketBand" unique_id=1776115199]
+layout_mode = 1
+anchors_preset = -1
+anchor_left = 0.32
+anchor_top = 1.0
+anchor_right = 0.4
+anchor_bottom = 1.0
+offset_top = -21.0
+offset_bottom = -18.0
+grow_vertical = 0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("sbSegB")
+
+[node name="SegmentBottomC" type="Panel" parent="BracketBand" unique_id=1354437656]
+layout_mode = 1
+anchors_preset = -1
+anchor_left = 0.62
+anchor_top = 1.0
+anchor_right = 0.74
+anchor_bottom = 1.0
+offset_top = -21.0
+offset_bottom = -18.0
+grow_vertical = 0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("sbSegC")
+
+[node name="SegmentBottomD" type="Panel" parent="BracketBand" unique_id=1948320860]
+layout_mode = 1
+anchors_preset = -1
+anchor_left = 0.76
+anchor_top = 1.0
+anchor_right = 0.9
+anchor_bottom = 1.0
+offset_top = -22.0
+offset_bottom = -18.0
+grow_vertical = 0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("sbSegB")
+
+[node name="SegmentTopA" type="Panel" parent="BracketBand" unique_id=1671895299]
+layout_mode = 1
+anchors_preset = -1
+anchor_left = 0.66
+anchor_right = 0.94
+offset_top = 30.0
+offset_bottom = 32.0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("sbSegC")
+
+[node name="CrestBand" type="Control" parent="." unique_id=1782444403]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="CrestEdge" type="Panel" parent="CrestBand" unique_id=575054744]
+layout_mode = 1
+anchors_preset = -1
+anchor_left = 0.66
+anchor_right = 0.97
+offset_top = 1.0
+offset_bottom = 3.0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("sbHighlightEdge")
+
+[node name="CrestBar" type="Panel" parent="CrestBand" unique_id=1042753540]
+layout_mode = 1
+anchors_preset = -1
+anchor_left = 0.66
+anchor_right = 0.94
+offset_top = 7.0
+offset_bottom = 11.0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("sbCrestBar")
+
+[node name="CrestCap" type="Panel" parent="CrestBand" unique_id=306743410]
+layout_mode = 1
+anchors_preset = -1
+anchor_left = 0.66
+anchor_right = 0.66
+offset_left = -4.0
+offset_top = 5.0
+offset_right = 4.0
+offset_bottom = 13.0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("sbCrestCap")
+
+[node name="CrestTick" type="Panel" parent="CrestBand" unique_id=398678621]
+layout_mode = 1
+anchors_preset = -1
+anchor_left = 0.94
+anchor_right = 0.94
+offset_left = -1.0
+offset_top = 5.0
+offset_right = 2.0
+offset_bottom = 14.0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("sbCrestCap")
+
+[node name="CrestUnderline" type="Panel" parent="CrestBand" unique_id=1699671630]
+layout_mode = 1
+anchors_preset = -1
+anchor_left = 0.66
+anchor_right = 0.94
+offset_top = 13.0
+offset_bottom = 15.0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("sbCrestUnderline")
+
+[node name="CrestRelay" type="Panel" parent="CrestBand" unique_id=1520775817]
+layout_mode = 1
+anchors_preset = -1
+anchor_left = 0.72
+anchor_right = 0.84
+offset_top = 17.0
+offset_bottom = 19.0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("sbRelayBar")
+
+[node name="CrestCore" type="Panel" parent="CrestBand" unique_id=1253653790]
+layout_mode = 1
+anchors_preset = -1
+anchor_left = 0.68
+anchor_right = 0.9
+offset_top = 8.0
+offset_bottom = 9.0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("sbHighlightCore")
+
+[node name="Scanline1" type="Panel" parent="CrestBand" unique_id=867264929]
+layout_mode = 1
+anchors_preset = -1
+anchor_left = 0.66
+anchor_right = 0.94
+offset_top = 21.0
+offset_bottom = 22.0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("sbScanline")
+
+[node name="Scanline2" type="Panel" parent="CrestBand" unique_id=1858812995]
+layout_mode = 1
+anchors_preset = -1
+anchor_left = 0.66
+anchor_right = 0.94
+offset_top = 23.0
+offset_bottom = 24.0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("sbScanline")
+
+[node name="Scanline3" type="Panel" parent="CrestBand" unique_id=2084991298]
+layout_mode = 1
+anchors_preset = -1
+anchor_left = 0.66
+anchor_right = 0.94
+offset_top = 25.0
+offset_bottom = 26.0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("sbScanline")

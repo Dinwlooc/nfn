@@ -50,6 +50,8 @@ const PANEL_ENTER_TIME: float = 0.3
 @onready var morale_value_label: RichTextLabel = $MoraleBar/MoraleValueLabel
 ## 粒子管理器
 @onready var particle_manager: ParticleManager = $ParticleManager
+## 面板背景（合并后的单场景，承担配色与装饰）
+@onready var panel_background: Control = get_node_or_null(^"PanelBackground")
 
 #==vars==
 ## 状态数据（从 PlayerPack 同步）
@@ -96,6 +98,7 @@ func _ready() -> void:
 		_original_position = position
 		position = UIAnimationUtils.compute_offscreen_position(self, get_viewport_rect().size)
 	_setup_parallax()
+	_bind_style_parallax()
 
 #==hooks==
 ## 每帧：驱动 UI 更新器；满足间隔时从当前血量块发出流血粒子
@@ -121,6 +124,28 @@ func _process(delta: float) -> void:
 	var ratio: float = float(_data.hp_current) / float(_data.hp_max) if _data.hp_max > 0 else 0.0
 	particle_manager.emit_blood_bleed_single(pos, dir, ratio)
 
+#==color_scheme==
+## 应用角色色系：entries 为 PanelColorEntry 数组，可为空或任意组合。
+## @facade
+func apply_color_scheme(entries: Array[PanelColorEntry]) -> void:
+	if panel_background == null or not panel_background.has_method(&"apply_color_scheme"):
+		return
+	panel_background.apply_color_scheme(entries)
+
+## 清空色系：无颜色数据时回到黑白无光的默认观感。
+## @facade
+func clear_color_scheme() -> void:
+	if panel_background == null or not panel_background.has_method(&"clear_color_scheme"):
+		return
+	panel_background.clear_color_scheme()
+
+## 应用角色配置：主色、配色与光源色转为色系；白色为「未配置」，不参与混色。
+## @facade
+func apply_character_profile(profile: CharacterProfile) -> void:
+	if panel_background == null or not panel_background.has_method(&"apply_profile"):
+		return
+	panel_background.apply_profile(profile)
+
 #==parallax==
 ## 指针视差：面板不动，内部视觉层按「层中心到鼠标的矢量」位移——离鼠标越远位移越大、缩得越小。
 ## 运行时由 LayerParallaxRuntime 承担；指针由本面板自己读取，不依赖背景节点。
@@ -133,9 +158,19 @@ func _setup_parallax() -> void:
 	_parallax = LayerParallaxRuntime.new()
 	_parallax.setup(
 		self,
-		[$MPGound, $HPBar, $MoraleBar, $MPContainer, $APContainer, $ParticleManager],
+		[ $HPBar, $MoraleBar, $MPContainer, $APContainer, $ParticleManager],
 		[0.30, 0.55, 0.55, 0.75, 0.85, 1.00]
 	)
+
+## 把风格装饰带并入同一套指针视差：装饰与原背景按同一深度表随动，不各走各的。
+## @internal
+func _bind_style_parallax() -> void:
+	var background: Node = get_node_or_null(^"PanelBackground")
+	if background == null:
+		return
+	if not background.has_method(&"bind_parallax"):
+		return
+	background.bind_parallax(_parallax)
 
 ## 每帧：按指针位置更新各层
 ## @internal
@@ -147,7 +182,11 @@ func _apply_parallax(delta: float) -> void:
 ## 接入区域：AUTO 模式下监听本地玩家出现事件
 ## @override @signal_listener
 func _connect_to_area(target_area: RenderArea) -> void:
+	if area == target_area:
+		return
 	super._connect_to_area(target_area)
+	if mode == Mode.AUTO:
+		_subscribe_shared_color_scheme(target_area.render_context)
 	if enter_offscreen_on_start:
 		_watch_game_start(target_area)
 	if not (target_area is RenderAreaPlayers):
@@ -166,6 +205,7 @@ func _disconnect_from_area(target_area: RenderArea) -> void:
 			target_area.local_player_received.disconnect(_on_local_player_received)
 	if enter_offscreen_on_start:
 		_unwatch_game_start(target_area)
+	_unsubscribe_shared_color_scheme(target_area.render_context)
 	super._disconnect_from_area(target_area)
 
 #==panel_entry==
@@ -197,11 +237,46 @@ func _enter_panel() -> void:
 	UIAnimationUtils.do_panel_enter(tween, self, _original_position, PANEL_ENTER_TIME)
 	panel_tween = UIAnimationUtils.replace_tween(panel_tween, tween)
 
+## 订阅公共渲染数据变更并应用已有数据
+## @internal
+func _subscribe_shared_color_scheme(context: RenderContext) -> void:
+	if context == null:
+		return
+	if not context.render_data_changed.is_connected(_on_render_data_changed):
+		context.render_data_changed.connect(_on_render_data_changed)
+	_apply_shared_color_scheme()
+## 退订公共渲染数据变更
+## @internal
+func _unsubscribe_shared_color_scheme(context: RenderContext) -> void:
+	if context == null:
+		return
+	if context.render_data_changed.is_connected(_on_render_data_changed):
+		context.render_data_changed.disconnect(_on_render_data_changed)
+## 应用公共数据中的角色渲染色系；本键被撤回时回到默认观感
+## @internal
+func _apply_shared_color_scheme() -> void:
+	if render_context == null or _cached_player_id < 0:
+		return
+	var key: StringName = RenderContext.character_color_scheme_key(_cached_player_id)
+	var profile: CharacterProfile = render_context.get_render_data(key) as CharacterProfile
+	if profile == null:
+		clear_color_scheme()
+		return
+	apply_character_profile(profile)
 #==internal==
 ## 本地玩家出现：自动绑定
 ## @signal_listener
 func _on_local_player_received(local_player: RenderItem) -> void:
 	set_player(local_player)
+	_apply_shared_color_scheme()
+## 公共渲染数据变更：只处理本玩家绑定的角色渲染色系数据
+## @signal_listener
+func _on_render_data_changed(key: StringName) -> void:
+	if _cached_player_id < 0:
+		return
+	if key != RenderContext.character_color_scheme_key(_cached_player_id):
+		return
+	_apply_shared_color_scheme()
 ## 设置当前绑定的玩家（自动监听数据更新）
 ## @side_effect
 func set_player(player: RenderItem) -> void:

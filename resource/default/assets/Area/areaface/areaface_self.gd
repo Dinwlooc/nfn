@@ -23,6 +23,8 @@ var panel_tween: Tween = null
 
 ## 层视差运行时实例
 var _parallax: LayerParallaxRuntime = null
+## 已发布到公共渲染数据的键（空表示未发布）
+var _published_color_scheme_key: StringName = &""
 #==consts==
 ## 角色卡对位补间时长（秒）
 const CARD_MOVE_TIME: float = 0.1
@@ -95,8 +97,19 @@ func _disconnect_from_area(target_area: RenderArea) -> void:
 	if target_area is RenderAreaPlayers:
 		if target_area.local_player_received.is_connected(_on_local_player_received):
 			target_area.local_player_received.disconnect(_on_local_player_received)
+	if render_context and _published_color_scheme_key != &"":
+		render_context.unregister_render_data(_published_color_scheme_key)
+		_published_color_scheme_key = &""
 	_unwatch_game_start(target_area)
 	super._disconnect_from_area(target_area)
+
+## 发布角色渲染色系数据：把本区角色配置写入渲染上下文的公共数据。
+## @internal
+func _publish_render_color_scheme(local_player: RenderItem) -> void:
+	if local_player == null:
+		return
+	_published_color_scheme_key = RenderContext.character_color_scheme_key(local_player.get_id())
+	character_container.register_render_color_scheme(render_context, local_player.get_id())
 
 #==tween==
 ## 角色卡对位：把本地玩家卡补间到角色立绘位置；已在位时由卫语句拦住。
@@ -160,6 +173,7 @@ func _update_character_pivot() -> void:
 ## @signal_listener
 func _on_local_player_received(local_player: RenderItem) -> void:
 	local_player.set_item_size(background.size)
+	_publish_render_color_scheme(local_player)
 ## 处理伤害事件（触发角色受击动画）
 ## @external
 func _handle_damage_event(event: RenderEvent) -> void:

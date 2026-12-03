@@ -8,17 +8,10 @@
 [ext_resource type="Script" uid="uid://cfjpkvg8bm4fi" path="res://resource/default/assets/Area/areaface/PlayerStatus/dot_unit.gd" id="6_1w0bs"]
 [ext_resource type="Script" uid="uid://ci0qv2rcc5l3b" path="res://resource/default/assets/Area/areaface/PlayerStatus/text_icon_indicator.gd" id="7_7tnk2"]
 [ext_resource type="Script" uid="uid://cy62p1it8728u" path="res://resource/default/assets/Area/areaface/PlayerStatus/particle_manager.gd" id="8_k6e0a"]
+[ext_resource type="PackedScene" path="res://resource/default/assets/Area/areaface/PlayerStatus/panel_background.tscn" id="9_chrome"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_ggemd"]
 shader = ExtResource("1_j7r54")
-
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_ggemd"]
-bg_color = Color(0.78431374, 0.32941177, 0, 0.3372549)
-border_color = Color(0.992157, 0.113725, 0, 1)
-corner_detail = 1
-shadow_color = Color(1, 1, 1, 0)
-shadow_size = 2
-anti_aliasing = false
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_dri28"]
 resource_local_to_scene = true
@@ -70,32 +63,30 @@ anti_aliasing = false
 [node name="AreaFaceSelf_Properties" type="Control" unique_id=810112760]
 material = SubResource("ShaderMaterial_ggemd")
 layout_mode = 3
-anchor_top = 0.759
-anchor_right = 0.197
-anchor_bottom = 1.0
-offset_top = -683.1
-offset_right = -88.2
-offset_bottom = -473.0
+anchors_preset = 0
+offset_right = 122.394
+offset_bottom = 270.399
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 script = ExtResource("1_dvwbm")
 
-[node name="MPGound" type="Panel" parent="." unique_id=1264081195]
-layout_mode = 0
-offset_left = 6.0
-offset_top = 5.0
-offset_right = 113.0
-offset_bottom = 223.0
-theme_override_styles/panel = SubResource("StyleBoxFlat_ggemd")
+[node name="PanelBackground" parent="." unique_id=315230596 instance=ExtResource("9_chrome")]
+layout_mode = 1
 
 [node name="HPBar" type="Control" parent="." unique_id=825881445]
 layout_mode = 1
-anchors_preset = 0
-offset_left = 16.0
-offset_top = 203.0
-offset_right = 16.0
-offset_bottom = 203.0
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -45.197
+offset_top = 98.80051
+offset_right = -45.197
+offset_bottom = 98.80051
+grow_horizontal = 2
+grow_vertical = 2
 rotation = -1.5708
 mouse_filter = 2
 script = ExtResource("3_x2uyb")
@@ -132,9 +123,18 @@ offset_bottom = 17.0
 theme_override_styles/panel = SubResource("StyleBoxFlat_dvwbm")
 
 [node name="MPContainer" type="Control" parent="." unique_id=1871222108]
-anchors_preset = 0
-offset_right = 40.0
-offset_bottom = 40.0
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -61.197
+offset_top = -104.1995
+offset_right = -21.196999
+offset_bottom = -64.1995
+grow_horizontal = 2
+grow_vertical = 2
 script = ExtResource("5_k6e0a")
 
 [node name="Container" type="HBoxContainer" parent="MPContainer" unique_id=3291562]
@@ -203,10 +203,16 @@ color = Color(0, 1, 1, 1)
 
 [node name="APContainer" type="Control" parent="." unique_id=2084904102]
 anchors_preset = 0
-offset_left = 5.0
-offset_top = 137.0
-offset_right = 5.0
-offset_bottom = 137.0
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -56.197
+offset_top = 32.8005
+offset_right = -56.197
+offset_bottom = 32.8005
+grow_horizontal = 2
+grow_vertical = 2
 mouse_filter = 2
 script = ExtResource("7_7tnk2")
 
@@ -233,11 +239,18 @@ theme_override_font_sizes/font_size = 120
 text = "3 / 3"
 
 [node name="MoraleBar" type="Control" parent="." unique_id=548585462]
-anchors_preset = 0
-offset_left = -7.0
-offset_top = 203.0
-offset_right = -7.0
-offset_bottom = 203.0
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -68.197
+offset_top = 98.80051
+offset_right = -68.197
+offset_bottom = 98.8005
+grow_horizontal = 2
+grow_vertical = 2
 rotation = -1.5708
 mouse_filter = 2
 script = ExtResource("3_x2uyb")
@@ -288,4 +301,5 @@ offset_bottom = 111.0001
 theme_override_styles/panel = SubResource("StyleBoxFlat_2skah")
 
 [node name="ParticleManager" type="Node2D" parent="." unique_id=1442607241]
+position = Vector2(-1, 13)
 script = ExtResource("8_k6e0a")

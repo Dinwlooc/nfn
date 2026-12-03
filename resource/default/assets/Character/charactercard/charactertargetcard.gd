@@ -137,6 +137,7 @@ func data_update(new_item: RenderItem, _render_item: RenderEvent = RenderEvent.N
 	area_hand.set_render_context(item.render_context)
 	item.set_item_size(size)
 	_init_cached_stats()
+	_apply_local_color_scheme()
 	call_deferred(&"_refresh_ui")
 ## 补间更新：先提交选中态差量，再把伤害事件转给受击演出。
 ## @override
@@ -189,6 +190,14 @@ func _handle_same_item_update(new_item: RenderItem) -> void:
 		_send_damage_event(hp_change, mp_change)
 	_cached_hp = new_item.data.HP
 	_cached_mp = new_item.data.MP
+
+## 更新本场景玩家属性面板的渲染色系（该面板是本场景组件，不经公共数据）
+## @internal
+func _apply_local_color_scheme() -> void:
+	var profile: CharacterProfile = character.get_character_profile()
+	if profile == null or not properties.has_method(&"apply_character_profile"):
+		return
+	properties.call(&"apply_character_profile", profile)
 ## 初始化或重置缓存值（根据当前item）
 ## @internal
 func _init_cached_stats() -> void:

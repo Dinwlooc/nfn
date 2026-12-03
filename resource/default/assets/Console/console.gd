@@ -6,6 +6,10 @@ extends Control
 @onready var panel: TextEdit = $Panel
 ## 命令输入行
 @onready var input_line_edit: LineEdit = $Input
+## 建议列表底板
+@onready var suggestion_backdrop: Panel = $SuggestionBackdrop
+## 建议说明标签
+@onready var hint_label: Label = $HintLabel
 ## 结算节点引用（外部赋值）
 var settlement: Node = null
 ## 选择节点引用
@@ -14,6 +18,10 @@ var selection: Node = null
 var players_panel: Node = null
 ## 面板显示状态
 var panel_display: bool = false
+## 主面板收起时的左缩进基线
+var _panel_base_left: float = 0.0
+## 主面板收起时的右缩进基线
+var _panel_base_right: float = 0.0
 ## 开始节点引用
 var start: Node = null
 ## 命令建议标签数组
@@ -48,6 +56,8 @@ var _ignore_text_changed: bool = false
 const MAX_HISTORY: int = 20
 ## 每页显示的建议数量
 const page_size: int = 9
+## 左侧候选竖条宽度（像素），展开时主面板右压同等宽度
+const STRIP_WIDTH: float = 150.0
 
 # ---------- 日志优化相关 ----------
 ## 日志追加缓冲区
@@ -67,6 +77,8 @@ const BATCH_FLUSH_THRESHOLD: int = 20
 
 ## 就绪：加载命令/输入/建议标签并隐藏面板
 func _ready():
+	_panel_base_left = panel.offset_left
+	_panel_base_right = panel.offset_right
 	command_load()
 	input_load()
 	suggestion_labels_load()
@@ -144,6 +156,7 @@ func show_panel():
 
 ## 隐藏控制台面板
 func hide_panel():
+	toggle_suggestions(false)
 	animate_panel_position(original_position)
 	get_parent().call_deferred(&"grab_focus")
 
@@ -172,9 +185,9 @@ func suggestion_labels_load():
 		var focus_handler: Callable = _on_suggestion_focused.bind(i)
 		_suggestion_focus_handlers.append(focus_handler)
 		labels[i].connect(&"focus_entered", focus_handler)
-		var submit_event: StringName = &"text_submitted" if labels[i].has_signal(&"text_submitted") else &"gui_input"
-		var submit_handler: Callable = _suggestion_submitted if submit_event == &"text_submitted" else _on_suggestion_clicked.bind(i)
-		labels[i].connect(submit_event, submit_handler)
+		labels[i].connect(&"text_submitted", _suggestion_submitted)
+		var click_handler: Callable = _on_suggestion_clicked.bind(i)
+		labels[i].connect(&"gui_input", click_handler)
 		var hover_handler: Callable = labels[i].call_deferred.bind(&"grab_focus")
 		_suggestion_hover_handlers.append(hover_handler)
 		labels[i].mouse_entered.connect(hover_handler)
@@ -214,7 +227,7 @@ func _suggestion_submitted(suggestion: String):
 
 ## 建议被点击
 func _on_suggestion_clicked(event: InputEvent, index: int):
-	if event is InputEventMouseButton and event.pressed and event.button_mask == 1:
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		var suggestion = labels[index].text
 		if suggestion == "...":
 			current_page = 0
@@ -235,6 +248,9 @@ func _on_suggestion_focused(index: int):
 		current_page += 1
 	current_selection = index
 	update_page_display(current_page)
+	var suggestion_text: String = labels[index].text
+	var entry: Dictionary = GlobalConsole.command_list.get(StringName(suggestion_text), {}) as Dictionary
+	hint_label.text = str(entry.get(&"mes", ""))
 
 ## 命令提交：执行命令并清空输入
 func _on_command_submitted(new_text: String):
@@ -256,9 +272,11 @@ func _on_command_submitted(new_text: String):
 			args[i] = args[i].strip_edges()
 	GlobalConsole.command(command, args)
 	input_line_edit.text = ""
+	toggle_suggestions(false)
 
 ## 更新建议列表显示指定页
 func update_page_display(page: int):
+	hint_label.text = ""
 	var page_start = page * page_size
 	var end = min(page_start + page_size, filtered.size())
 	for i in range(labels.size()):
@@ -269,9 +287,22 @@ func update_page_display(page: int):
 ## 展开/收起建议列表
 func toggle_suggestions(_show: bool):
 	vbox_container.visible = _show
+	suggestion_backdrop.visible = _show
+	hint_label.visible = _show
+	_apply_panel_compression(_show)
 	if _show:
 		current_selection = -1
 		update_page_display(0)
+		return
+	hint_label.text = ""
+
+## 候选展开时右压主面板，空出左侧竖条；收起时回到基线
+## @external
+func _apply_panel_compression(expanded: bool) -> void:
+	var right_edge: float = _panel_base_left + (_panel_base_right - _panel_base_left) * panel.scale.x
+	var left_edge: float = STRIP_WIDTH if expanded else _panel_base_left
+	panel.offset_left = left_edge
+	panel.offset_right = left_edge + (right_edge - left_edge) / panel.scale.x
 
 ## 历史导航：is_up = true 表示向上（更早命令），false 表示向下（更近命令）
 func navigate_history(is_up: bool):
@@ -295,6 +326,7 @@ func _input(event):
 			match event.keycode:
 				KEY_TAB:
 					if vbox_container.visible:
+						toggle_suggestions(false)
 						return
 					if input_line_edit.text != "":
 						_ignore_text_changed = true

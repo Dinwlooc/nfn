@@ -33,7 +33,14 @@ class_name CharacterProfile
 ## 受击表现修正包（未配置时按全 100 处理，即保持基准观感）
 @export var hit_pack: CharacterHitPack = null
 ## ==================== 颜色 ====================
-## 主色彩（预留）
+## 主色彩（主色槽；白色为未配置哨兵）
 @export var primary_color: Color = Color.WHITE
-## 副色彩（预留）
-@export var secondary_color: Color = Color.WHITE
+## 配色（配色槽，可多色；白色为未配置哨兵）
+@export var accent_colors: Array[Color] = []
+## 光源色（光源槽；与主色同色可得同调泛光；白色为未配置哨兵）
+@export var light_color: Color = Color.WHITE
+## ==================== 表面纹样 ====================
+## 底盘纹样模式：按角色配色叠加纹样，供后续扩展更多混合模式
+enum SurfacePattern { NONE, TIGER }
+## 当前底盘纹样
+@export var surface_pattern: SurfacePattern = SurfacePattern.NONE

@@ -21,8 +21,8 @@
 [ext_resource type="Script" uid="uid://5o64qp3kknjx" path="res://resource/default/assets/Area/areaface/areaface_discard.gd" id="15_ppvbj"]
 [ext_resource type="PackedScene" uid="uid://b025ean41nrj6" path="res://core/tscn/game/console.tscn" id="15_vjhr3"]
 [ext_resource type="PackedScene" uid="uid://fv1p6oclb4qh" path="res://resource/default/assets/Area/areaface/AreaDenfence/areaface_defence.tscn" id="16_jjejj"]
-[ext_resource type="Script" uid="uid://bvofibqljxcmr" path="res://core/Class/Other/Agent/Manager/AgentManager.gd" id="21_ros0v"]
 [ext_resource type="PackedScene" path="res://resource/default/assets/Subtitle/center_text_face.tscn" id="17_sub"]
+[ext_resource type="Script" uid="uid://bvofibqljxcmr" path="res://core/Class/Other/Agent/Manager/AgentManager.gd" id="21_ros0v"]
 
 [node name="MainGame" type="Node2D" unique_id=264974230]
 script = ExtResource("1_main")
@@ -67,7 +67,8 @@ offset_top = 270.0
 offset_right = 980.0
 offset_bottom = 630.0
 script = ExtResource("8_22a37")
-[node name="CenterTextFace" parent="Control/AreaCenter" instance=ExtResource("17_sub") node_paths=PackedStringArray("render_control")]
+
+[node name="CenterTextFace" parent="Control/AreaCenter" unique_id=1256582331 node_paths=PackedStringArray("render_control") instance=ExtResource("17_sub")]
 layout_mode = 0
 offset_left = 515.0
 offset_top = 525.0
@@ -86,7 +87,7 @@ render_control = NodePath("../..")
 metadata/_custom_type_script = "uid://btwt7f8flx66t"
 
 [node name="RenderTimer" type="Control" parent="Control/AreaCenter" unique_id=2133939479]
-layout_mode = 0
+anchors_preset = 0
 offset_left = 58.0
 offset_top = 12.0
 offset_right = 178.0
@@ -128,11 +129,14 @@ offset_bottom = 826.0
 
 [node name="AreaFaceSelf_Properties" parent="Control/AreaPlayers" unique_id=1317956383 instance=ExtResource("12_f8lnr")]
 layout_mode = 1
-offset_left = 1.0
-offset_top = 437.0
-offset_right = 220.0
-offset_bottom = 637.0
-scale = Vector2(2, 2)
+anchors_preset = 0
+offset_left = 21.0
+offset_top = 450.0
+offset_right = 143.394
+offset_bottom = 720.399
+grow_horizontal = 1
+grow_vertical = 1
+scale = Vector2(1.5, 1.5)
 enter_offscreen_on_start = true
 
 [node name="AreaHand" type="Control" parent="Control" unique_id=2096029957]

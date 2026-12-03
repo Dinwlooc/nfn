@@ -1,7 +1,34 @@
 [gd_scene format=3 uid="uid://b025ean41nrj6"]
 
-[ext_resource type="Script" uid="uid://ca0h871rg0ntv" path="res://resource/default/assets/Console/console.gd" id="1_vrjsm"]
+[ext_resource type="Script" uid="uid://cvsmuupfn14ae" path="res://resource/default/assets/Console/console.gd" id="1_vrjsm"]
 [ext_resource type="Theme" uid="uid://c7plfql805fgp" path="res://resource/default/tres/LineEdit_theme.tres" id="2_n0p75"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_consoleBackdrop"]
+bg_color = Color(0, 0, 0, 0.23529412)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.16862746, 0.16862746, 0.16862746, 0)
+corner_radius_top_left = 4
+corner_radius_bottom_left = 4
+corner_detail = 6
+shadow_color = Color(0, 0, 0, 0)
+shadow_size = 8
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_consoleRowFocus"]
+content_margin_left = 5.0
+content_margin_top = 5.0
+content_margin_right = 5.0
+content_margin_bottom = 5.0
+bg_color = Color(1, 1, 1, 0.14)
+border_width_left = 3
+border_color = Color(0.45, 0.8, 1, 0.95)
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_right = 3
+corner_radius_bottom_left = 3
+corner_detail = 6
 
 [node name="Console" type="Control" unique_id=1927194631]
 layout_mode = 3
@@ -51,18 +78,36 @@ keep_editing_on_text_submit = true
 clear_button_enabled = true
 caret_blink = true
 
-[node name="VBoxContainer" type="VBoxContainer" parent="." unique_id=1798349895]
-custom_minimum_size = Vector2(150, 300)
+[node name="SuggestionBackdrop" type="Panel" parent="." unique_id=1903341721]
 layout_mode = 0
-offset_left = 3.0
-offset_top = 299.0
-offset_right = 153.0
-offset_bottom = 672.0
-scale = Vector2(0.7, 0.7)
+offset_right = 150.0
+offset_bottom = 560.0
 mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_consoleBackdrop")
+
+[node name="HintLabel" type="Label" parent="." unique_id=1741290595]
+visible = false
+layout_mode = 0
+offset_left = 6.0
+offset_top = 10.0
+offset_right = 144.0
+offset_bottom = 296.0
+theme_override_colors/font_color = Color(0.86, 0.86, 0.86, 0.95)
+theme_override_font_sizes/font_size = 13
+autowrap_mode = 3
+
+[node name="VBoxContainer" type="VBoxContainer" parent="." unique_id=1798349895]
+custom_minimum_size = Vector2(146, 288)
+layout_mode = 0
+offset_left = 2.0
+offset_top = 300.0
+offset_right = 148.0
+offset_bottom = 588.0
+mouse_filter = 2
+theme_override_constants/separation = 2
 
 [node name="Label" type="LineEdit" parent="VBoxContainer" unique_id=792870953]
-custom_minimum_size = Vector2(150, 30)
+custom_minimum_size = Vector2(140, 26)
 layout_mode = 2
 focus_neighbor_left = NodePath("../../Input")
 focus_neighbor_top = NodePath("../Label9")
@@ -71,17 +116,18 @@ focus_neighbor_bottom = NodePath("../Label2")
 focus_next = NodePath("../Label2")
 focus_previous = NodePath("../Label9")
 theme = ExtResource("2_n0p75")
+theme_override_colors/font_color = Color(0.88, 0.93, 1, 1)
+theme_override_font_sizes/font_size = 12
+theme_override_styles/focus = SubResource("StyleBoxFlat_consoleRowFocus")
 text = "
 "
-context_menu_enabled = false
 emoji_menu_enabled = false
-shortcut_keys_enabled = false
 middle_mouse_paste_enabled = false
 select_all_on_focus = true
 virtual_keyboard_enabled = false
 
 [node name="Label2" type="LineEdit" parent="VBoxContainer" unique_id=1924641185]
-custom_minimum_size = Vector2(150, 30)
+custom_minimum_size = Vector2(140, 26)
 layout_mode = 2
 focus_neighbor_left = NodePath("../../Input")
 focus_neighbor_top = NodePath("../Label")
@@ -89,19 +135,20 @@ focus_neighbor_right = NodePath("../../Input")
 focus_neighbor_bottom = NodePath("../Label3")
 focus_next = NodePath("../Label3")
 theme = ExtResource("2_n0p75")
+theme_override_colors/font_color = Color(0.88, 0.93, 1, 1)
 theme_override_colors/font_selected_color = Color(1, 1, 0, 1)
 theme_override_colors/selection_color = Color(0, 0, 0, 0)
+theme_override_font_sizes/font_size = 12
+theme_override_styles/focus = SubResource("StyleBoxFlat_consoleRowFocus")
 text = "
 "
-context_menu_enabled = false
 emoji_menu_enabled = false
-shortcut_keys_enabled = false
 middle_mouse_paste_enabled = false
 select_all_on_focus = true
 virtual_keyboard_enabled = false
 
 [node name="Label3" type="LineEdit" parent="VBoxContainer" unique_id=1667863592]
-custom_minimum_size = Vector2(150, 30)
+custom_minimum_size = Vector2(140, 26)
 layout_mode = 2
 focus_neighbor_left = NodePath("../../Input")
 focus_neighbor_top = NodePath("../Label2")
@@ -109,17 +156,18 @@ focus_neighbor_right = NodePath("../../Input")
 focus_neighbor_bottom = NodePath("../Label4")
 focus_next = NodePath("../Label4")
 theme = ExtResource("2_n0p75")
+theme_override_colors/font_color = Color(0.88, 0.93, 1, 1)
+theme_override_font_sizes/font_size = 12
+theme_override_styles/focus = SubResource("StyleBoxFlat_consoleRowFocus")
 text = "
 "
-context_menu_enabled = false
 emoji_menu_enabled = false
-shortcut_keys_enabled = false
 middle_mouse_paste_enabled = false
 select_all_on_focus = true
 virtual_keyboard_enabled = false
 
 [node name="Label4" type="LineEdit" parent="VBoxContainer" unique_id=444242298]
-custom_minimum_size = Vector2(150, 30)
+custom_minimum_size = Vector2(140, 26)
 layout_mode = 2
 focus_neighbor_left = NodePath("../../Input")
 focus_neighbor_top = NodePath("../Label3")
@@ -127,19 +175,20 @@ focus_neighbor_right = NodePath("../../Input")
 focus_neighbor_bottom = NodePath("../Label5")
 focus_next = NodePath("../Label5")
 theme = ExtResource("2_n0p75")
+theme_override_colors/font_color = Color(0.88, 0.93, 1, 1)
 theme_override_colors/font_selected_color = Color(1, 1, 0, 1)
 theme_override_colors/selection_color = Color(0, 0, 0, 0)
+theme_override_font_sizes/font_size = 12
+theme_override_styles/focus = SubResource("StyleBoxFlat_consoleRowFocus")
 text = "
 "
-context_menu_enabled = false
 emoji_menu_enabled = false
-shortcut_keys_enabled = false
 middle_mouse_paste_enabled = false
 select_all_on_focus = true
 virtual_keyboard_enabled = false
 
 [node name="Label5" type="LineEdit" parent="VBoxContainer" unique_id=788115336]
-custom_minimum_size = Vector2(150, 30)
+custom_minimum_size = Vector2(140, 26)
 layout_mode = 2
 focus_neighbor_left = NodePath("../../Input")
 focus_neighbor_top = NodePath("../Label4")
@@ -147,19 +196,20 @@ focus_neighbor_right = NodePath("../../Input")
 focus_neighbor_bottom = NodePath("../Label6")
 focus_next = NodePath("../Label6")
 theme = ExtResource("2_n0p75")
+theme_override_colors/font_color = Color(0.88, 0.93, 1, 1)
 theme_override_colors/font_selected_color = Color(1, 1, 0, 1)
 theme_override_colors/selection_color = Color(0, 0, 0, 0)
+theme_override_font_sizes/font_size = 12
+theme_override_styles/focus = SubResource("StyleBoxFlat_consoleRowFocus")
 text = "
 "
-context_menu_enabled = false
 emoji_menu_enabled = false
-shortcut_keys_enabled = false
 middle_mouse_paste_enabled = false
 select_all_on_focus = true
 virtual_keyboard_enabled = false
 
 [node name="Label6" type="LineEdit" parent="VBoxContainer" unique_id=374222665]
-custom_minimum_size = Vector2(150, 30)
+custom_minimum_size = Vector2(140, 26)
 layout_mode = 2
 focus_neighbor_left = NodePath("../../Input")
 focus_neighbor_top = NodePath("../Label5")
@@ -167,19 +217,20 @@ focus_neighbor_right = NodePath("../../Input")
 focus_neighbor_bottom = NodePath("../Label7")
 focus_next = NodePath("../Label7")
 theme = ExtResource("2_n0p75")
+theme_override_colors/font_color = Color(0.88, 0.93, 1, 1)
 theme_override_colors/font_selected_color = Color(1, 1, 0, 1)
 theme_override_colors/selection_color = Color(0, 0, 0, 0)
+theme_override_font_sizes/font_size = 12
+theme_override_styles/focus = SubResource("StyleBoxFlat_consoleRowFocus")
 text = "
 "
-context_menu_enabled = false
 emoji_menu_enabled = false
-shortcut_keys_enabled = false
 middle_mouse_paste_enabled = false
 select_all_on_focus = true
 virtual_keyboard_enabled = false
 
 [node name="Label7" type="LineEdit" parent="VBoxContainer" unique_id=249192116]
-custom_minimum_size = Vector2(150, 30)
+custom_minimum_size = Vector2(140, 26)
 layout_mode = 2
 focus_neighbor_left = NodePath("../../Input")
 focus_neighbor_top = NodePath("../Label6")
@@ -187,19 +238,20 @@ focus_neighbor_right = NodePath("../../Input")
 focus_neighbor_bottom = NodePath("../Label8")
 focus_next = NodePath("../Label8")
 theme = ExtResource("2_n0p75")
+theme_override_colors/font_color = Color(0.88, 0.93, 1, 1)
 theme_override_colors/font_selected_color = Color(1, 1, 0, 1)
 theme_override_colors/selection_color = Color(0, 0, 0, 0)
+theme_override_font_sizes/font_size = 12
+theme_override_styles/focus = SubResource("StyleBoxFlat_consoleRowFocus")
 text = "
 "
-context_menu_enabled = false
 emoji_menu_enabled = false
-shortcut_keys_enabled = false
 middle_mouse_paste_enabled = false
 select_all_on_focus = true
 virtual_keyboard_enabled = false
 
 [node name="Label8" type="LineEdit" parent="VBoxContainer" unique_id=1486664482]
-custom_minimum_size = Vector2(150, 30)
+custom_minimum_size = Vector2(140, 26)
 layout_mode = 2
 focus_neighbor_left = NodePath("../../Input")
 focus_neighbor_top = NodePath("../Label7")
@@ -207,19 +259,20 @@ focus_neighbor_right = NodePath("../../Input")
 focus_neighbor_bottom = NodePath("../Label9")
 focus_next = NodePath("../Label9")
 theme = ExtResource("2_n0p75")
+theme_override_colors/font_color = Color(0.88, 0.93, 1, 1)
 theme_override_colors/font_selected_color = Color(1, 1, 0, 1)
 theme_override_colors/selection_color = Color(0, 0, 0, 0)
+theme_override_font_sizes/font_size = 12
+theme_override_styles/focus = SubResource("StyleBoxFlat_consoleRowFocus")
 text = "
 "
-context_menu_enabled = false
 emoji_menu_enabled = false
-shortcut_keys_enabled = false
 middle_mouse_paste_enabled = false
 select_all_on_focus = true
 virtual_keyboard_enabled = false
 
 [node name="Label9" type="LineEdit" parent="VBoxContainer" unique_id=1547406608]
-custom_minimum_size = Vector2(150, 30)
+custom_minimum_size = Vector2(140, 26)
 layout_mode = 2
 focus_neighbor_left = NodePath("../../Input")
 focus_neighbor_top = NodePath("../Label8")
@@ -227,13 +280,14 @@ focus_neighbor_right = NodePath("../../Input")
 focus_neighbor_bottom = NodePath("../Label")
 focus_next = NodePath("../Label")
 theme = ExtResource("2_n0p75")
+theme_override_colors/font_color = Color(0.88, 0.93, 1, 1)
 theme_override_colors/font_selected_color = Color(1, 1, 0, 1)
 theme_override_colors/selection_color = Color(0, 0, 0, 0)
+theme_override_font_sizes/font_size = 12
+theme_override_styles/focus = SubResource("StyleBoxFlat_consoleRowFocus")
 text = "
 "
-context_menu_enabled = false
 emoji_menu_enabled = false
-shortcut_keys_enabled = false
 middle_mouse_paste_enabled = false
 select_all_on_focus = true
 virtual_keyboard_enabled = false

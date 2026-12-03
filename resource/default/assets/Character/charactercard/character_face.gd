@@ -161,6 +161,10 @@ static func recover_duration(base_component_duration: float, neutral_ratio: floa
 	var force_scale: float = maxf(percent_to_scale(percent), 0.0)
 	var correction: float = 1.0 + (1.0 / neutral_ratio - 1.0) * (1.0 - force_scale)
 	return base_component_duration * maxf(correction, 0.0)
+## 取当前角色配置；未配置时为 null。
+## @override
+func get_character_profile() -> CharacterProfile:
+	return profile
 ## 取当前角色的受击修正包；未配置时为 null，静态计算方法按全 100 处理。
 ## @nullable_pure
 func get_hit_pack() -> CharacterHitPack:

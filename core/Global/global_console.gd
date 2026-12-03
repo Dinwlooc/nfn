@@ -95,10 +95,19 @@ func command(signal_name: String, args: Array) -> void:
 			args[i] = int(arg)   # 替换为整数
 	emit_signal.bindv(args).call(signal_stringname)
 
-## 打印已登记指令的说明文本
+## 打印已登记指令的名称、参数个数与说明
 ## @side_effect
 func print_help(command_name:String = "c_help"):
 	if !command_name_list.has(command_name):
 		_print(["c_help:指令未登记：",command_name])
 		return
-	_print(["c_help:",command_list[StringName(command_name)].get(&"mes","暂无提示")])
+	var entry: Dictionary = command_list[StringName(command_name)] as Dictionary
+	var min_args: int = int(entry.get(&"min", 0))
+	var max_args: int = int(entry.get(&"max", 0))
+	var args_text: String = "无参数" if max_args == 0 else str(min_args) + "~" + str(max_args)
+	var description: String = str(entry.get(&"mes", ""))
+	if description.is_empty():
+		description = "暂无提示"
+	_print(["c_help ▸ ", command_name])
+	_print(["  参数：", args_text])
+	_print(["  说明：", description])
