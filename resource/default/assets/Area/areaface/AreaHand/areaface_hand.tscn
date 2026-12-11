@@ -44,6 +44,28 @@ offset_bottom = 39.0
 action_mode = 0
 flat = true
 
+[node name="FlipCardUI" type="Panel" parent="UIContainer" unique_id=1901000004]
+custom_minimum_size = Vector2(100, 20)
+layout_mode = 0
+offset_left = 120.0
+offset_right = 220.0
+offset_bottom = 39.0
+
+[node name="FlipCardLabel" type="Label" parent="UIContainer/FlipCardUI" unique_id=1901000005]
+layout_mode = 0
+offset_right = 101.0
+offset_bottom = 39.0
+text = "翻转"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="FlipCardButton" type="Button" parent="UIContainer/FlipCardUI" unique_id=1901000006]
+layout_mode = 0
+offset_right = 101.0
+offset_bottom = 39.0
+action_mode = 0
+flat = true
+
 [node name="PlayCardUI" type="Panel" parent="UIContainer" unique_id=1871988109]
 custom_minimum_size = Vector2(100, 20)
 layout_mode = 0

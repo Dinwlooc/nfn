@@ -13,13 +13,15 @@ extends ItemFace
 ## 伤害数值标签
 @onready var damage_label: Label = $Damage
 ## 描述标签
-@onready var description_label: Label = $Description
+@onready var description_label: Label = $DescriptionClip/Description
 ## 卡名标签
 @onready var name_label: Label = $Name
 ## 花色精灵
 @onready var suit_sprite: Sprite2D = $Suit
 ## 颜色块容器
 @onready var color_rect_parent: Node = $ColorRectParent
+## 描述裁剪容器（描述超出可视区时由此裁掉溢出部分）
+@onready var description_clip: Control = $DescriptionClip
 ## 弃牌区闪烁补间槽位（同一时刻只保留一条）
 var blink_tween: Tween = null
 ## 科幻覆盖层
@@ -32,6 +34,8 @@ var blink_tween: Tween = null
 @export var is_face_up: bool = true
 ## 翻转动画总时长（秒）
 @export var flip_duration: float = 0.35
+## 描述字号缩放下限（相对场景基准字号的比值）
+@export_range(0.2, 1.0, 0.05) var description_min_font_ratio: float = 0.6
 ## 翻转补间槽位（同一时刻只保留一条）
 var flip_tween: Tween = null
 ## 当前卡面样式
@@ -42,6 +46,14 @@ var _current_type: StringName
 var _applied_vertical_name_visible: bool = false
 ## 已提交的弃牌闪烁状态（用于差量判定）
 var _applied_discard_blink: bool = false
+## 描述标签的场景基准字号（编辑器可调，运行时以本值为基线）
+var _description_base_font_size: int = 0
+## 描述内容是否超出可视区而可滚动
+var _description_scrollable: bool = false
+## 描述当前滚动距离（卡面空间像素）
+var _description_scroll: float = 0.0
+## 描述内容高度（卡面空间像素）
+var _description_content_height: float = 0.0
 
 #==consts==
 ## 背景颜色定义（带透明度）
@@ -71,6 +83,10 @@ const DEFAULT_COLOR: Color = Color(0.06, 0.09, 0.14, 1.0)
 const DEFAULT_BORDER_COLOR: Color = Color(0.15, 0.85, 1.0, 1.0)
 ## 弃牌区闪烁单程时长（秒）
 const DISCARD_BLINK_HALF_TIME: float = 0.3
+## 描述字号逐档缩小的步长
+const DESCRIPTION_FONT_STEP: int = 4
+## 描述滚轮单格的滚动距离（卡面空间像素）
+const DESCRIPTION_SCROLL_STEP: float = 6.0
 
 #==lifecycle==
 ## 就绪：缓存样式并接线按钮。
@@ -78,6 +94,7 @@ const DISCARD_BLINK_HALF_TIME: float = 0.3
 func _ready() -> void:
 	_stylebox = background_panel.get_theme_stylebox(&"panel") as StyleBoxFlat
 	_stylebox.bg_color = DEFAULT_COLOR
+	_description_base_font_size = description_label.get_theme_font_size(&"font_size")
 	# 竖排名默认隐藏：场景里该节点默认可见，已提交状态若也写成 false，差量判定会跳过「隐藏」而让它一直显示
 	vertical_name_label.visible = false
 	_applied_vertical_name_visible = false
@@ -85,8 +102,11 @@ func _ready() -> void:
 	button.button_down.connect(_on_button_down_selecting)
 	button.button_down.connect(_on_button_down_dragging)
 	button.button_up.connect(_on_button_up_releasing_dragging)
+	button.gui_input.connect(_on_button_gui_input)
 	if card_back and card_back_texture:
 		card_back.texture = card_back_texture
+	if card_back and not card_back.texture:
+		card_back.texture = build_transparent_texture()
 	_apply_face_visibility(is_face_up)
 
 #==hooks==
@@ -105,6 +125,8 @@ func data_update(new_item: RenderItem, _render_event: RenderEvent = RenderEvent.
 func render_update(render_event: RenderEvent = RenderEvent.NULL_EVENT) -> void:
 	if not item:
 		return
+	if item.area_name != RenderArea.DefaultArea.HAND and not is_face_up:
+		flip_card(true)
 	_update_background_color()
 	_update_vertical_name_visibility()
 	if item.area_name == RenderArea.DefaultArea.HAND and item.render_context:
@@ -133,6 +155,12 @@ func reset() -> void:
 	cost_label.text = ""
 	damage_label.text = ""
 	description_label.text = ""
+	_description_scrollable = false
+	_description_scroll = 0.0
+	_description_content_height = 0.0
+	description_label.add_theme_font_size_override(&"font_size", _description_base_font_size)
+	description_label.size.y = description_clip.size.y / maxf(description_label.scale.y, 0.001)
+	_apply_description_scroll()
 	name_label.text = ""
 	vertical_name_label.text = ""
 	suit_sprite.frame = 0
@@ -190,7 +218,6 @@ func toggle_flip(animated: bool = true) -> void:
 ## @internal
 func _apply_face_visibility(face_up: bool) -> void:
 	var front_nodes: Array[CanvasItem] = [
-		background_panel,
 		color_rect_parent as CanvasItem,
 		$CenterContainer as CanvasItem,
 		suit_sprite,
@@ -198,7 +225,6 @@ func _apply_face_visibility(face_up: bool) -> void:
 		description_label,
 		cost_label,
 		damage_label,
-		sci_fi_overlay,
 	]
 	for node: CanvasItem in front_nodes:
 		if node:
@@ -226,6 +252,7 @@ func _refresh_ui() -> void:
 			cost_label.text = "消耗" + str(data.modified_cost)
 			damage_label.text = "威力" + str(data.modified_power)
 	description_label.text = get_description(data.name)
+	_fit_description()
 	name_label.text = get_real_name(data.name)
 	vertical_name_label.text = get_real_name(data.name)
 	suit_sprite.frame = get_suit(data.suit)
@@ -257,6 +284,7 @@ func _update_background_color() -> void:
 	var border_w: int = 3
 	var shadow_s: int = 6
 	var shadow_a: float = 0.45
+	var state_glow: float = 0.0
 	if not color_map.is_empty():
 		border_col = color_map.get(&"border", DEFAULT_BORDER_COLOR)
 		bg_col = color_map[&"normal"]
@@ -265,15 +293,18 @@ func _update_background_color() -> void:
 			border_col = border_col.lerp(Color.WHITE, 0.25)
 			shadow_s = 8
 			shadow_a = 0.6
+			state_glow = 0.3
 		if item and item.selected:
 			bg_col = color_map[&"select"]
 			border_col = border_col.lerp(Color.WHITE, 0.55)
 			border_w = 4
 			shadow_s = 12
 			shadow_a = 0.85
+			state_glow = 0.7
 	_stylebox.bg_color = bg_col
 	_stylebox.border_color = border_col
 	_stylebox.set_border_width_all(border_w)
+	_apply_card_back_frame(border_w)
 	_stylebox.shadow_size = shadow_s
 	_stylebox.shadow_color = Color(border_col.r, border_col.g, border_col.b, shadow_a)
 	var plate_col: Color = bg_col.lerp(Color(0.06, 0.08, 0.12, 1.0), 0.45)
@@ -283,10 +314,85 @@ func _update_background_color() -> void:
 				(child as ColorRect).color = plate_col
 	if sci_fi_overlay:
 		sci_fi_overlay.set_instance_shader_parameter(&"accent_color", border_col)
+	if card_back:
+		card_back.set_instance_shader_parameter(&"primary_color", bg_col)
+		card_back.set_instance_shader_parameter(&"glow_color", border_col)
+		card_back.set_instance_shader_parameter(&"state_glow", state_glow)
+## 卡背内缩到正面边框内侧，并把内框尺寸同步给卡背着色器
+## @internal
+func _apply_card_back_frame(border_width: int) -> void:
+	if not card_back or not background_panel:
+		return
+	var panel_scale: Vector2 = background_panel.scale
+	var frame: float = float(border_width) * panel_scale.x
+	var inner: Vector2 = background_panel.size * panel_scale - Vector2(frame, frame) * 2.0
+	card_back.position = Vector2(frame, frame)
+	card_back.size = inner
+	var material: ShaderMaterial = card_back.material as ShaderMaterial
+	if material:
+		material.set_shader_parameter(&"card_size", inner)
+## 生成 1×1 透明占位贴图：TextureRect 无贴图时不发出绘制调用，卡背 Shader 不会执行
+## @factory
+static func build_transparent_texture() -> ImageTexture:
+	var image: Image = Image.create(1, 1, false, Image.FORMAT_RGBA8)
+	image.fill(Color(0.0, 0.0, 0.0, 0.0))
+	return ImageTexture.create_from_image(image)
+## 量取自动换行后的文本高度（标签空间像素）
+## @pure
+static func measure_description_height(font: Font, text: String, wrap_width: float, font_size: int, line_spacing: float) -> float:
+	if text.is_empty() or wrap_width <= 0.0 or font_size <= 0:
+		return 0.0
+	var brk_flags: int = TextServer.BREAK_MANDATORY | TextServer.BREAK_GRAPHEME_BOUND
+	var measured: Vector2 = font.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, wrap_width, font_size, -1, brk_flags)
+	var line_height: float = font.get_height(font_size)
+	var line_count: int = 1
+	if line_height > 0.0:
+		line_count = maxi(1, roundi(measured.y / line_height))
+	return measured.y + float(line_count - 1) * line_spacing
 ## 获取当前类型对应的颜色映射
 ## @pure
 func _get_color_map() -> Dictionary:
 	return TYPE_COLORS.get(_current_type, {})
+
+## 描述自适应：字号逐档下探到可视区内；仍放不下则开启滚动并复位滚动量。
+## @internal
+func _fit_description() -> void:
+	var font: Font = description_label.get_theme_font(&"font")
+	if not font:
+		return
+	if _description_base_font_size <= 0:
+		_description_base_font_size = description_label.get_theme_font_size(&"font_size")
+	var text: String = description_label.text
+	var wrap_width: float = description_label.size.x
+	var view_height: float = description_clip.size.y / maxf(description_label.scale.y, 0.001)
+	var line_spacing: float = float(description_label.get_theme_constant(&"line_spacing"))
+	var min_font_size: int = _get_description_min_font_size()
+	var font_size: int = _description_base_font_size
+	var content_height: float = measure_description_height(font, text, wrap_width, font_size, line_spacing)
+	while content_height > view_height and font_size > min_font_size:
+		font_size = maxi(font_size - DESCRIPTION_FONT_STEP, min_font_size)
+		content_height = measure_description_height(font, text, wrap_width, font_size, line_spacing)
+	description_label.add_theme_font_size_override(&"font_size", font_size)
+	_description_scrollable = content_height > view_height
+	_description_content_height = content_height * description_label.scale.y
+	_description_scroll = 0.0
+	description_label.size.y = maxf(content_height, view_height)
+	_apply_description_scroll()
+## 描述滚动：按卡面空间像素累加滚动量并提交位置。
+## @internal
+func _scroll_description(scroll_delta: float) -> void:
+	_description_scroll += scroll_delta
+	_apply_description_scroll()
+## 把已存滚动量提交到标签位置：夹在内容范围后换算回标签空间。
+## @internal
+func _apply_description_scroll() -> void:
+	var max_scroll: float = maxf(_description_content_height - description_clip.size.y, 0.0)
+	_description_scroll = clampf(_description_scroll, 0.0, max_scroll)
+	description_label.position.y = -_description_scroll / maxf(description_label.scale.y, 0.001)
+## 取描述字号缩放下限
+## @pure
+func _get_description_min_font_size() -> int:
+	return maxi(1, roundi(float(_description_base_font_size) * description_min_font_ratio))
 
 #==signals_in==
 ## 按钮按下：请求选择
@@ -304,3 +410,16 @@ func _on_button_down_dragging() -> void:
 func _on_button_up_releasing_dragging() -> void:
 	if item:
 		item.request_releasing()
+## 按钮滚轮：卡牌被选中且描述溢出可视区时滚动描述。
+## @signal_listener
+func _on_button_gui_input(event: InputEvent) -> void:
+	var wheel: InputEventMouseButton = event as InputEventMouseButton
+	if not wheel or not wheel.pressed:
+		return
+	if wheel.button_index != MOUSE_BUTTON_WHEEL_UP and wheel.button_index != MOUSE_BUTTON_WHEEL_DOWN:
+		return
+	if not _description_scrollable or not item or not item.selected:
+		return
+	var scroll_delta: float = -DESCRIPTION_SCROLL_STEP if wheel.button_index == MOUSE_BUTTON_WHEEL_UP else DESCRIPTION_SCROLL_STEP
+	_scroll_description(scroll_delta)
+	get_viewport().set_input_as_handled()

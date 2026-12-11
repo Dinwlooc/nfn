@@ -38,6 +38,8 @@ const HandDragManager = preload("HandDragManager.gd")
 const HandAnimationManager = preload("HandAnimationManager.gd")
 ## 手牌浮动相位脚本
 const HandFloatPhase = preload("HandFloatPhase.gd")
+## 卡面脚本（翻转入口的唯一来源）
+const CardFace = preload("res://resource/default/assets/Card/cardface/render_card.gd")
 
 #==nodes==
 ## 操作按钮容器
@@ -46,6 +48,8 @@ const HandFloatPhase = preload("HandFloatPhase.gd")
 @onready var quick_sort_ui: Control = $UIContainer/QuickSortUI
 ## 快捷排序按钮
 @onready var quick_sort_button: Button = $UIContainer/QuickSortUI/QuickSortButton
+## 翻转按钮
+@onready var flip_card_button: Button = $UIContainer/FlipCardUI/FlipCardButton
 ## 出牌按钮容器
 @onready var play_card_ui: Control = $UIContainer/PlayCardUI
 ## 出牌按钮
@@ -72,6 +76,7 @@ func _ready() -> void:
 	area_target_position = original_position
 	area_target_size = original_size
 	quick_sort_button.pressed.connect(_on_quick_sort_button_pressed)
+	flip_card_button.pressed.connect(_on_flip_card_button_pressed)
 	play_card_button.pressed.connect(_on_play_card_button_pressed)
 	discard_button.pressed.connect(_on_discard_button_pressed)
 	abandon_response_button.pressed.connect(_on_abandon_response_button_pressed)
@@ -79,6 +84,7 @@ func _ready() -> void:
 	_update_total_scale_factor()
 	play_card_ui.visible = false
 	discard_cards_ui.visible = false
+	flip_card_button.disabled = true
 	if area and area.items_pool.size() > 0:
 		_request_sort()
 
@@ -204,6 +210,7 @@ func _update_selection_ui() -> void:
 	var has_selection: bool = not area.get_selected_items().is_empty()
 	play_card_ui.visible = has_selection
 	discard_cards_ui.visible = has_selection
+	flip_card_button.disabled = not has_selection
 ## 释放收尾结束：清掉引用并结束拖拽，排布补间随后从过冲点接管回位。
 ## 同一时刻只有一个释放收尾，故回调不携带参数绑定，避免用 bind 绑数据对象。
 ## @internal @signal_once
@@ -234,6 +241,15 @@ func _handle_operation_event(event: RenderEvent) -> void:
 	if status == OperationManager.RequestError.OK:
 		return
 	print("操作失败，状态码: ", status)
+
+#==query==
+## 取卡牌的卡面节点（无卡面时返回 null）
+## @nullable_pure
+func get_card_face(card: RenderItem) -> CardFace:
+	for child: Node in card.get_children():
+		if child is CardFace:
+			return child as CardFace
+	return null
 
 #==signals_in==
 ## 卡牌接入：在基类鼠标信号之外再接管释放请求。
@@ -267,6 +283,16 @@ func _on_quick_sort_button_pressed() -> void:
 	if not _sort_manager.can_manual_sort():
 		return
 	_request_sort()
+## 翻转按钮点击：把选中的卡在正面与背面之间切换（翻转演出由卡面承担）
+## @signal_listener
+func _on_flip_card_button_pressed() -> void:
+	if not area:
+		return
+	for card: RenderItem in area.get_selected_items():
+		var face: CardFace = get_card_face(card)
+		if not face:
+			continue
+		face.toggle_flip()
 ## 出牌按钮点击
 ## @signal_listener
 func _on_play_card_button_pressed() -> void:

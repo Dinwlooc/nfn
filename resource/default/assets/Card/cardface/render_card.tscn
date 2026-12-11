@@ -178,12 +178,21 @@ hframes = 2
 vframes = 2
 frame = 2
 
-[node name="Description" type="Label" parent="." unique_id=1133603261]
+[node name="DescriptionClip" type="Control" parent="." unique_id=1901000003]
 layout_mode = 0
-offset_left = 9.0
+offset_left = 8.0
 offset_top = 147.0
-offset_right = 517.0
-offset_bottom = 407.0
+offset_right = 135.0
+offset_bottom = 212.0
+mouse_filter = 2
+clip_contents = true
+
+[node name="Description" type="Label" parent="DescriptionClip" unique_id=1133603261]
+layout_mode = 0
+offset_left = 0.0
+offset_top = 0.0
+offset_right = 508.0
+offset_bottom = 260.0
 scale = Vector2(0.25, 0.25)
 theme_override_colors/font_color = Color(0.9, 0.96, 1, 1)
 theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.254902)
@@ -219,13 +228,6 @@ text = "伤害？"
 horizontal_alignment = 1
 vertical_alignment = 1
 
-[node name="SciFiOverlay" type="ColorRect" parent="." unique_id=1901000001]
-material = SubResource("ShaderMaterial_scifi_overlay")
-layout_mode = 0
-offset_right = 145.0
-offset_bottom = 220.0
-mouse_filter = 2
-
 [node name="CardBack" type="TextureRect" parent="." unique_id=1901000002]
 visible = false
 material = SubResource("ShaderMaterial_card_back")
@@ -234,7 +236,14 @@ offset_right = 145.0
 offset_bottom = 220.0
 mouse_filter = 2
 expand_mode = 1
-stretch_mode = 6
+stretch_mode = 0
+[node name="SciFiOverlay" type="ColorRect" parent="." unique_id=1901000001]
+material = SubResource("ShaderMaterial_scifi_overlay")
+layout_mode = 0
+offset_right = 145.0
+offset_bottom = 220.0
+mouse_filter = 2
+
 [node name="Button" type="Button" parent="." unique_id=1210233828]
 layout_mode = 0
 offset_right = 145.0
