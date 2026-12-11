@@ -10,21 +10,21 @@ instance uniform int early_frame = 0;
 instance uniform int current_frame = 0;
 instance uniform int hframes = 1;
 instance uniform int vframes = 1;
-instance uniform float sprite_crossfade_amount : hint_range(0, 1) = 1.0;
+#include "res://resource/default/shader/gdshaderinc/blend_crossfade.gdshaderinc"
 
-vec4 blend_crossfade(vec4 early, vec4 curr, float t) {
-    float early_weight = early.a * (1.0 - t);
-    float curr_weight = curr.a * t;
-    float total_weight = early_weight + curr_weight;
-    vec4 result;
-    if (total_weight > 0.0) {
-        result.rgb = (early.rgb * early_weight + curr.rgb * curr_weight) / total_weight;
-    } else {
-        result.rgb = vec3(0.0);
-    }
-    result.a = early.a * (1.0 - t) + curr.a * t;
-    return result;
-}
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 vec4 apply_crossfade(sampler2D tex, vec2 uv, vec4 base) {
     if (enable_crossfade) {

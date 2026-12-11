@@ -41,7 +41,7 @@ grow_vertical = 2
 mouse_filter = 1
 script = ExtResource("1_bg")
 
-[node name="InnerPlateFlat_纯色留白托数值" type="Panel" parent="."]
+[node name="InnerPlateFlat" type="Panel" parent="."]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -55,7 +55,7 @@ grow_vertical = 2
 mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_plate")
 
-[node name="TintWash_三色混合定基调" type="ColorRect" parent="."]
+[node name="TintWash" type="ColorRect" parent="."]
 material = SubResource("ShaderMaterial_wash")
 layout_mode = 1
 anchors_preset = 15
@@ -65,7 +65,7 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 color = Color(1, 1, 1, 1)
-[node name="PlatePattern_虎皮纹" type="ColorRect" parent="."]
+[node name="PlatePattern" type="ColorRect" parent="."]
 visible = false
 material = SubResource("ShaderMaterial_pattern")
 layout_mode = 1
@@ -81,7 +81,7 @@ grow_vertical = 2
 mouse_filter = 2
 color = Color(1, 1, 1, 1)
 
-[node name="BorderRich_三层描边立层次" type="Control" parent="."]
+[node name="BorderRich" type="Control" parent="."]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -92,7 +92,7 @@ mouse_filter = 2
 script = ExtResource("3_orn")
 part = 0
 
-[node name="CornerBrackets_四角括号锁视区" type="Control" parent="."]
+[node name="CornerBrackets" type="Control" parent="."]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -103,7 +103,7 @@ mouse_filter = 2
 script = ExtResource("3_orn")
 part = 1
 
-[node name="GridTicks_等距刻度给仪表语义" type="Control" parent="."]
+[node name="GridTicks" type="Control" parent="."]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -114,7 +114,7 @@ mouse_filter = 2
 script = ExtResource("3_orn")
 part = 2
 
-[node name="CrestHeader_顶脊作标题锚" type="Control" parent="."]
+[node name="CrestHeader" type="Control" parent="."]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0

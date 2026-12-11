@@ -15,42 +15,7 @@ uniform float stripe_break : hint_range(0.0, 1.0) = 0.45;
 uniform float stripe_taper : hint_range(0.0, 1.0) = 0.60;
 uniform float stripe_seed = 0.0;
 uniform vec2 stripe_aspect = vec2(1.0, 1.5);
-
-// 1D/2D hash 与值噪声：不依赖贴图，保证同参数下逐帧稳定。
-float hash11(float p) {
-	p = fract(p * 0.1031);
-	p *= p + 33.33;
-	p *= p + p;
-	return fract(p);
-}
-
-float hash21(vec2 p) {
-	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
-	p3 += dot(p3, p3.yzx + 33.33);
-	return fract((p3.x + p3.y) * p3.z);
-}
-
-float value_noise(vec2 p) {
-	vec2 i = floor(p);
-	vec2 f = fract(p);
-	f = f * f * (3.0 - 2.0 * f);
-	float a = hash21(i);
-	float b = hash21(i + vec2(1.0, 0.0));
-	float c = hash21(i + vec2(0.0, 1.0));
-	float d = hash21(i + vec2(1.0, 1.0));
-	return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
-}
-
-float fbm(vec2 p) {
-	float value = 0.0;
-	float amplitude = 0.5;
-	for (int i = 0; i < 4; i++) {
-		value += amplitude * value_noise(p);
-		p *= 2.03;
-		amplitude *= 0.5;
-	}
-	return value;
-}
+#include "res://resource/default/shader/gdshaderinc/noise_fbm.gdshaderinc"
 
 void fragment() {
 	if (pattern_mode == 0) {
@@ -58,17 +23,13 @@ void fragment() {
 	}
 	vec2 p = UV * stripe_aspect;
 	float seed = stripe_seed * 13.7;
-	vec2 warp = vec2(fbm(p * vec2(2.2, 1.7) + seed), fbm(p * vec2(1.9, 2.4) + seed + 11.0)) - 0.5;
+	vec2 warp = vec2(fbm3(p * vec2(2.2, 1.7) + seed), fbm3(p * vec2(1.9, 2.4) + seed + 11.0)) - 0.5;
 	warp *= stripe_warp * 0.85;
-	// 场强：横向为主，warp.y 参与横向偏移，纵向只轻微扰动等值线，避免折返。
 	float field = (p.x + warp.x) * stripe_scale + warp.y * 2.0;
-	// 逐条宽度：按条带 id 取样，粗细不匀。
 	float band_id = floor(field);
 	float width = stripe_width * (0.62 + 0.76 * hash11(band_id * 1.73 + seed));
-	// 局部断裂：低频场切成段，切口由 smoothstep 收尖。
-	float gate = smoothstep(0.5 - stripe_break * 0.5, 0.5 + 0.12, fbm(p * vec2(0.9, 1.1) + seed * 3.0));
-	// 端尖：纵向包络收窄条带端部。
-	float envelope = smoothstep(0.0, 1.0, fbm(p * vec2(2.0, 0.7) + seed * 5.0));
+	float gate = smoothstep(0.5 - stripe_break * 0.5, 0.5 + 0.12, fbm3(p * vec2(0.9, 1.1) + seed * 3.0));
+	float envelope = smoothstep(0.0, 1.0, fbm3(p * vec2(2.0, 0.7) + seed * 5.0));
 	width *= mix(1.0, 0.35 + 0.65 * envelope, stripe_taper);
 	// 距离与像素级软边：对未取 fract 的 field 求导，避免接缝尖峰。
 	float center_distance = abs(fract(field) - 0.5) * 2.0;

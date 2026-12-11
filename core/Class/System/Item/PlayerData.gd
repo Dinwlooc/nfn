@@ -2,6 +2,8 @@
 @tool
 extends ItemData
 class_name PlayerData
+## 角色渲染键（角色名，与卡牌名对等）；能力系统未就绪前为本蓝图硬编码
+@export var character_name: StringName = &"nfn:mizukagami"
 
 ## 构造：指定玩家数据包类型
 func _init() -> void:

@@ -22,6 +22,18 @@ extends ItemFace
 @onready var color_rect_parent: Node = $ColorRectParent
 ## 弃牌区闪烁补间槽位（同一时刻只保留一条）
 var blink_tween: Tween = null
+## 科幻覆盖层
+@onready var sci_fi_overlay: ColorRect = $SciFiOverlay
+## 卡背贴图节点
+@onready var card_back: TextureRect = $CardBack
+## 卡背自定义贴图（为空时使用内置科幻Shader）
+@export var card_back_texture: Texture2D = null
+## 当前是否正面朝上
+@export var is_face_up: bool = true
+## 翻转动画总时长（秒）
+@export var flip_duration: float = 0.35
+## 翻转补间槽位（同一时刻只保留一条）
+var flip_tween: Tween = null
 ## 当前卡面样式
 var _stylebox: StyleBoxFlat
 ## 当前卡牌类型
@@ -35,23 +47,28 @@ var _applied_discard_blink: bool = false
 ## 背景颜色定义（带透明度）
 const TYPE_COLORS: Dictionary[StringName, Dictionary] = {
 	GlobalConstants.DefaultCard.ATTACK: {
-		&"normal": Color(1.0, 0.5, 0.5, 0.5),
-		&"hover":  Color(1.0, 0.5, 0.5, 0.7),
-		&"select": Color(1.0, 0.5, 0.5, 1.0)
+		&"normal": Color(0.18, 0.05, 0.06, 1.0),
+		&"hover":  Color(0.28, 0.08, 0.09, 1.0),
+		&"select": Color(0.38, 0.10, 0.12, 1.0),
+		&"border": Color(1.0, 0.28, 0.24, 1.0)
 	},
 	GlobalConstants.DefaultCard.DEFENCE: {
-		&"normal": Color(0.5, 0.8, 1.0, 0.5),
-		&"hover":  Color(0.5, 0.8, 1.0, 0.7),
-		&"select": Color(0.5, 0.8, 1.0, 1.0)
+		&"normal": Color(0.05, 0.12, 0.22, 1.0),
+		&"hover":  Color(0.08, 0.18, 0.32, 1.0),
+		&"select": Color(0.10, 0.25, 0.42, 1.0),
+		&"border": Color(0.20, 0.78, 1.0, 1.0)
 	},
 	GlobalConstants.DefaultCard.SPELL: {
-		&"normal": Color(0.3, 0.8, 0.3, 0.5),
-		&"hover":  Color(0.3, 0.8, 0.3, 0.7),
-		&"select": Color(0.3, 0.8, 0.3, 1.0)
+		&"normal": Color(0.04, 0.16, 0.10, 1.0),
+		&"hover":  Color(0.07, 0.24, 0.15, 1.0),
+		&"select": Color(0.10, 0.32, 0.20, 1.0),
+		&"border": Color(0.22, 0.95, 0.52, 1.0)
 	}
 }
-## 默认底色
-const DEFAULT_COLOR: Color = Color(0.8, 0.8, 0.8, 0.3)
+## 默认底色（不透明深色底板）
+const DEFAULT_COLOR: Color = Color(0.06, 0.09, 0.14, 1.0)
+## 默认边框色
+const DEFAULT_BORDER_COLOR: Color = Color(0.15, 0.85, 1.0, 1.0)
 ## 弃牌区闪烁单程时长（秒）
 const DISCARD_BLINK_HALF_TIME: float = 0.3
 
@@ -68,6 +85,9 @@ func _ready() -> void:
 	button.button_down.connect(_on_button_down_selecting)
 	button.button_down.connect(_on_button_down_dragging)
 	button.button_up.connect(_on_button_up_releasing_dragging)
+	if card_back and card_back_texture:
+		card_back.texture = card_back_texture
+	_apply_face_visibility(is_face_up)
 
 #==hooks==
 ## 数据更新：绑定新卡牌并重绘静态表现。
@@ -121,6 +141,12 @@ func reset() -> void:
 	vertical_name_label.visible = false
 	_applied_vertical_name_visible = false
 	_applied_discard_blink = false
+	if flip_tween and flip_tween.is_valid():
+		flip_tween.kill()
+		flip_tween = null
+	scale.x = 1.0
+	is_face_up = true
+	_apply_face_visibility(true)
 
 #==tween==
 ## 弃牌区闪烁：按目标状态开启循环闪烁，或关闭并清槽位（单槽位提交）。
@@ -140,6 +166,46 @@ static func do_discard_blink(tween: Tween, stylebox: StyleBoxFlat, base_color: C
 	tween.tween_property(stylebox, ^"bg_color", Color.WHITE, DISCARD_BLINK_HALF_TIME).set_ease(Tween.EASE_IN_OUT).set_trans(Tween.TRANS_LINEAR)
 	tween.tween_property(stylebox, ^"bg_color", base_color, DISCARD_BLINK_HALF_TIME).set_ease(Tween.EASE_IN_OUT).set_trans(Tween.TRANS_LINEAR)
 
+## 翻转卡面：控制正反面切换与水平缩放翻转动画（单槽位提交）。
+## @atomic
+func flip_card(face_up: bool, animated: bool = true) -> void:
+	is_face_up = face_up
+	if flip_tween and flip_tween.is_valid():
+		flip_tween.kill()
+		flip_tween = null
+	if not animated or flip_duration <= 0.0:
+		scale.x = 1.0
+		_apply_face_visibility(face_up)
+		return
+	var half_time: float = flip_duration * 0.5
+	flip_tween = create_tween()
+	flip_tween.tween_property(self, ^"scale:x", 0.0, half_time).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	flip_tween.tween_callback(_apply_face_visibility.bind(face_up))
+	flip_tween.tween_property(self, ^"scale:x", 1.0, half_time).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+## 切换卡面正反状态。
+## @atomic
+func toggle_flip(animated: bool = true) -> void:
+	flip_card(not is_face_up, animated)
+## 按正反状态切换前后端节点可见性。
+## @internal
+func _apply_face_visibility(face_up: bool) -> void:
+	var front_nodes: Array[CanvasItem] = [
+		background_panel,
+		color_rect_parent as CanvasItem,
+		$CenterContainer as CanvasItem,
+		suit_sprite,
+		name_label,
+		description_label,
+		cost_label,
+		damage_label,
+		sci_fi_overlay,
+	]
+	for node: CanvasItem in front_nodes:
+		if node:
+			node.visible = face_up
+	vertical_name_label.visible = face_up and _applied_vertical_name_visible
+	if card_back:
+		card_back.visible = not face_up
 #==internal==
 ## 刷新界面（根据当前 item 的数据重绘静态表现）
 ## @internal
@@ -186,16 +252,37 @@ func _update_background_color() -> void:
 	if not _stylebox:
 		return
 	var color_map: Dictionary = _get_color_map()
-	if color_map.is_empty():
-		_stylebox.bg_color = DEFAULT_COLOR
-		return
-	if item and item.selected:
-		_stylebox.bg_color = color_map[&"select"]
-		return
-	if item and item.hovering:
-		_stylebox.bg_color = color_map[&"hover"]
-		return
-	_stylebox.bg_color = color_map[&"normal"]
+	var border_col: Color = DEFAULT_BORDER_COLOR
+	var bg_col: Color = DEFAULT_COLOR
+	var border_w: int = 3
+	var shadow_s: int = 6
+	var shadow_a: float = 0.45
+	if not color_map.is_empty():
+		border_col = color_map.get(&"border", DEFAULT_BORDER_COLOR)
+		bg_col = color_map[&"normal"]
+		if item and item.hovering:
+			bg_col = color_map[&"hover"]
+			border_col = border_col.lerp(Color.WHITE, 0.25)
+			shadow_s = 8
+			shadow_a = 0.6
+		if item and item.selected:
+			bg_col = color_map[&"select"]
+			border_col = border_col.lerp(Color.WHITE, 0.55)
+			border_w = 4
+			shadow_s = 12
+			shadow_a = 0.85
+	_stylebox.bg_color = bg_col
+	_stylebox.border_color = border_col
+	_stylebox.set_border_width_all(border_w)
+	_stylebox.shadow_size = shadow_s
+	_stylebox.shadow_color = Color(border_col.r, border_col.g, border_col.b, shadow_a)
+	var plate_col: Color = bg_col.lerp(Color(0.06, 0.08, 0.12, 1.0), 0.45)
+	if color_rect_parent:
+		for child: Node in color_rect_parent.get_children():
+			if child is ColorRect:
+				(child as ColorRect).color = plate_col
+	if sci_fi_overlay:
+		sci_fi_overlay.set_instance_shader_parameter(&"accent_color", border_col)
 ## 获取当前类型对应的颜色映射
 ## @pure
 func _get_color_map() -> Dictionary:

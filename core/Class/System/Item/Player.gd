@@ -9,6 +9,8 @@ static var PUBLIC_PLAYER: Player = Player.new(PlayerData.new(),true).set_id(1)
 var peer_id: int = -1
 ## 座位索引（-1 表示未分配）
 var seat_index: int = -1
+## 角色渲染键（角色名，与卡牌名对等；数据层暂硬编码）
+var character_name: StringName
 ## 生命值
 var HP: int = 0
 ## 法力值
@@ -40,7 +42,12 @@ signal morale_cleared()
 ## 构造：绑定玩家蓝图，可指定虚拟实例（不创建修饰器）
 func _init(player_data: PlayerData = PlayerData.new(),is_virtual:bool = false) -> void:
 	super._init(player_data,is_virtual)
+	character_name = player_data.character_name
 
+## 获取角色渲染键
+## @pure
+func get_character_name() -> StringName:
+	return character_name
 ## 物品类型标识
 static func get_item_type() -> StringName:
 	return &"player"

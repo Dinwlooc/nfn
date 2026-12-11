@@ -7,6 +7,7 @@
 [ext_resource type="Theme" uid="uid://c7plfql805fgp" path="res://resource/default/tres/LineEdit_theme.tres" id="4_gn4qo"]
 [ext_resource type="PackedScene" uid="uid://2reoptdkag2j" path="res://resource/default/assets/Area/areaface/areaface_target_hand.tscn" id="4_iwfka"]
 [ext_resource type="Texture2D" uid="uid://caivq3rbvlms4" path="res://resource/default/assets/Character/character_selected_icon.png" id="5_ct3wd"]
+[ext_resource type="PackedScene" path="res://resource/default/assets/Area/areaface/PlayerStatus/panel_background.tscn" id="6_chrome"]
 
 [node name="CharacterTargetCard" type="Control" unique_id=1319322203]
 custom_minimum_size = Vector2(236, 236)
@@ -20,6 +21,9 @@ mouse_filter = 2
 script = ExtResource("1_1lsym")
 metadata/_custom_type_script = "uid://onljydwdxj4o"
 
+[node name="PanelBackground" parent="." unique_id=1016834984 instance=ExtResource("6_chrome")]
+layout_mode = 1
+
 [node name="Backgound" type="ColorRect" parent="." unique_id=737628132]
 texture_filter = 1
 layout_mode = 0
@@ -27,16 +31,6 @@ offset_left = 6.0
 offset_right = 237.0
 offset_bottom = 231.0
 color = Color(0.968627, 0.482353, 0.219608, 0.411765)
-
-[node name="BackgoundAbility" type="ColorRect" parent="." unique_id=879620656]
-visible = false
-texture_filter = 1
-layout_mode = 0
-offset_left = 14.0
-offset_top = 156.0
-offset_right = 230.0
-offset_bottom = 223.0
-color = Color(1, 0.639216, 0.329412, 0.823529)
 
 [node name="AreaFaceSelf_Properties" parent="." unique_id=355456068 instance=ExtResource("2_f0c7v")]
 layout_mode = 1
@@ -68,8 +62,8 @@ offset_bottom = 224.0
 clip_contents = true
 anchors_preset = 0
 offset_left = 13.0
-offset_top = 6.0
-offset_right = 127.0
+offset_top = 4.948517
+offset_right = 133.36362
 offset_bottom = 161.0
 
 [node name="BackgoundCharacter" type="ColorRect" parent="CharacterPanel" unique_id=1317831902]
@@ -98,8 +92,8 @@ clip_contents = false
 layout_mode = 1
 anchors_preset = -1
 offset_left = -35.555176
-offset_top = 28.888224
-offset_right = 169.85931
+offset_top = 28.888214
+offset_right = 170.42047
 offset_bottom = 296.3132
 scale = Vector2(1.8, 1.8)
 

@@ -97,14 +97,38 @@ func _physics_process(delta: float) -> void:
 		_parallax.update(delta, get_viewport().get_mouse_position())
 	if selected_icon.visible:
 		_update_floating_icon()
-#==parallax==
-## 建立层表：背板与子面板绝对写回；立绘连同剪切框一起走 CharacterPanel 的相对叠加；选中图标只算位移
+## 建立层表：背板与子面板绝对写回；立绘连同剪切框一起走 CharacterPanel 的相对叠加；选中图标与主题背板各按深度随动。
 ## @internal
 func _setup_parallax() -> void:
 	_parallax = LayerParallaxRuntime.new()
-	_parallax.setup(self, [$Backgound, $AreaFaceDenfence, $AreaFaceHand], [0.30, 0.65, 0.75])
+	_parallax.setup(self, [], [])
+	_add_parallax_layer(&"Backgound", 0.30)
+	_add_parallax_layer(&"AreaFaceDenfence", 0.65)
+	_add_parallax_layer(&"AreaFaceHand", 0.75)
 	_parallax.add($CharacterPanel, 0.60, true, true)
 	_parallax.add($SelectedIcon, 0.90, false)
+	_bind_theme_parallax()
+## 按节点名追加一层随动；节点缺失时跳过，便于能力面板暂时移除。
+## @internal
+func _add_parallax_layer(layer_name: StringName, depth: float) -> void:
+	var layer: Node = get_node_or_null(NodePath(layer_name))
+	if layer == null:
+		return
+	_parallax.add(layer, depth)
+## 把主题背板并入同一套指针视差：装饰带与背板按同一深度表随动，不各走各的。
+## @internal
+func _bind_theme_parallax() -> void:
+	var background: Node = get_node_or_null(^"PanelBackground")
+	if background == null or not background.has_method(&"bind_parallax"):
+		return
+	background.call(&"bind_parallax", _parallax)
+## 把角色配色下发到主题背板；无背板或无配置时不动。
+## @internal
+func _apply_theme_profile(profile_overriding: CharacterProfile) -> void:
+	var background: Node = get_node_or_null(^"PanelBackground")
+	if background == null or profile_overriding == null or not background.has_method(&"apply_profile"):
+		return
+	background.call(&"apply_profile", profile_overriding)
 
 #==hooks==
 ## 数据更新：绑定新卡牌、接线子区域，并在同一张卡上比较 HP/MP 变化。
@@ -137,7 +161,7 @@ func data_update(new_item: RenderItem, _render_item: RenderEvent = RenderEvent.N
 	area_hand.set_render_context(item.render_context)
 	item.set_item_size(size)
 	_init_cached_stats()
-	_apply_local_color_scheme()
+	_apply_character_theme()
 	call_deferred(&"_refresh_ui")
 ## 补间更新：先提交选中态差量，再把伤害事件转给受击演出。
 ## @override
@@ -191,13 +215,21 @@ func _handle_same_item_update(new_item: RenderItem) -> void:
 	_cached_hp = new_item.data.HP
 	_cached_mp = new_item.data.MP
 
-## 更新本场景玩家属性面板的渲染色系（该面板是本场景组件，不经公共数据）
+## 按玩家数据中的角色渲染键解析角色配置，并驱动立绘与属性面板的主题（属性面板是本场景组件，不经公共数据）。
 ## @internal
-func _apply_local_color_scheme() -> void:
-	var profile: CharacterProfile = character.get_character_profile()
-	if profile == null or not properties.has_method(&"apply_character_profile"):
+func _apply_character_theme() -> void:
+	if item == null or item.data == null:
 		return
-	properties.call(&"apply_character_profile", profile)
+	var player_pack: PlayerPack = item.data as PlayerPack
+	if player_pack == null:
+		return
+	var profile: CharacterProfile = CharacterFace.resolve_character_profile(player_pack.character_name)
+	if profile == null:
+		return
+	character.apply_character_profile(profile)
+	if properties.has_method(&"apply_character_profile"):
+		properties.call(&"apply_character_profile", profile)
+	_apply_theme_profile(profile)
 ## 初始化或重置缓存值（根据当前item）
 ## @internal
 func _init_cached_stats() -> void:

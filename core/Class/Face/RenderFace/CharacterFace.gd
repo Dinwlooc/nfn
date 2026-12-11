@@ -24,9 +24,19 @@ func sync_anchor() -> void:
 
 #==query==
 ## 取本角色的渲染配置；基类无配置，由子类覆写。
+## 应用角色配置钩子：换贴图与帧定义（由子类实现）。
+## @hook
+func apply_character_profile(_profile_overriding: CharacterProfile) -> void:
+	pass
 ## @nullable_pure
 func get_character_profile() -> CharacterProfile:
 	return null
+## 按角色渲染键从资源表取角色配置；未登记或类型不符时为 null。
+## @nullable_pure
+static func resolve_character_profile(character_name: StringName) -> CharacterProfile:
+	if character_name == &"":
+		return null
+	return GlobalConfig.load_resource(&"characters", character_name) as CharacterProfile
 
 #==color_scheme==
 ## 把本角色的渲染色系数据登记到渲染上下文的公共数据（键按玩家 id 分区）。

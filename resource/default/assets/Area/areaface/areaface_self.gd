@@ -12,6 +12,8 @@ extends AreaFace
 @onready var background_character: ColorRect = $BackgoundCharacter
 ## 选择按钮
 @onready var select_button: Button = $SelectButton
+## 选中图标
+@onready var selected_icon: TextureRect = $BackgoundCharacter/SelectedIcon
 ## 角色卡应处的全局位置
 var character_position: Vector2
 ## 角色卡对位补间槽位
@@ -22,6 +24,10 @@ var _original_position: Vector2
 var panel_tween: Tween = null
 
 ## 层视差运行时实例
+## 选中图标原始位置（用于还原与浮动基准）
+var _icon_original_position: Vector2
+## 已提交的选中态（用于差量判定）
+var _was_selected: bool = false
 var _parallax: LayerParallaxRuntime = null
 ## 已发布到公共渲染数据的键（空表示未发布）
 var _published_color_scheme_key: StringName = &""
@@ -29,6 +35,10 @@ var _published_color_scheme_key: StringName = &""
 ## 角色卡对位补间时长（秒）
 const CARD_MOVE_TIME: float = 0.1
 ## 面板移入补间时长（秒）
+## 选中图标浮动幅度（像素）
+const FLOAT_AMPLITUDE: float = 10.0
+## 选中图标浮动频率（赫兹，即每秒周期数）
+const FLOAT_FREQUENCY: float = 0.004
 const PANEL_ENTER_TIME: float = 0.3
 ## 层视差运行时
 const LayerParallaxRuntime = preload("res://core/Class/Face/Utils/LayerParallaxRuntime.gd")
@@ -42,21 +52,48 @@ func _ready() -> void:
 	character_container.resized.connect(_update_character_pivot)
 	_setup_parallax()
 	select_button.pressed.connect(_on_select_button_pressed)
+	_icon_original_position = selected_icon.position
 	_original_position = position
 	position = UIAnimationUtils.compute_offscreen_position(self, get_viewport_rect().size)
 
 #==parallax==
-## 建立层表：背板最远、立绘中层、能力条最近；选择按钮不参与位移
+## 建立层表：背板最远、立绘中层、能力条最近；选择按钮不参与位移。
 ## @internal
 func _setup_parallax() -> void:
 	_parallax = LayerParallaxRuntime.new()
-	_parallax.setup(self, [$Backgound, $BackgoundCharacter, $BackgoundAbility], [0.30, 0.55, 0.80])
-
+	_parallax.setup(self, [], [])
+	_add_parallax_layer(&"Backgound", 0.30)
+	_add_parallax_layer(&"BackgoundCharacter", 0.55)
+	_add_parallax_layer(&"BackgoundAbility", 0.80)
+	_bind_theme_parallax()
+## 按节点名追加一层随动；节点缺失时跳过，便于能力面板暂时移除。
+## @internal
+func _add_parallax_layer(layer_name: StringName, depth: float) -> void:
+	var layer: Node = get_node_or_null(NodePath(layer_name))
+	if layer == null:
+		return
+	_parallax.add(layer, depth)
+## 把主题背板并入同一套指针视差：装饰带与背板按同一深度表随动，不各走各的。
+## @internal
+func _bind_theme_parallax() -> void:
+	var background: Node = get_node_or_null(^"PanelBackground")
+	if background == null or not background.has_method(&"bind_parallax"):
+		return
+	background.call(&"bind_parallax", _parallax)
+## 把角色配色下发到主题背板；无背板或无配置时不动。
+## @internal
+func _apply_theme_profile(profile: CharacterProfile) -> void:
+	var background: Node = get_node_or_null(^"PanelBackground")
+	if background == null or profile == null or not background.has_method(&"apply_profile"):
+		return
+	background.call(&"apply_profile", profile)
 ## 每帧：按指针位置更新层视差
 ## @override
 func _process(delta: float) -> void:
 	if _parallax != null:
 		_parallax.update(delta, get_viewport().get_mouse_position())
+	if selected_icon.visible:
+		_update_floating_icon()
 
 #==hooks==
 ## 进入区域：向区域广播一次入区渲染请求。
@@ -79,6 +116,7 @@ func render_update(render_event: RenderEvent = RenderEvent.NULL_EVENT) -> void:
 func tween_update(render_event: RenderEvent = RenderEvent.NULL_EVENT) -> void:
 	if render_event.get_type() == RenderEvent.DefaultType.DAMAGED:
 		_handle_damage_event(render_event)
+	_update_selected_effects()
 	card_move()
 ## 区域接入：额外订阅本地玩家出现事件。
 ## @override @signal_listener
@@ -108,8 +146,15 @@ func _disconnect_from_area(target_area: RenderArea) -> void:
 func _publish_render_color_scheme(local_player: RenderItem) -> void:
 	if local_player == null:
 		return
+	var player_pack: PlayerPack = local_player.data as PlayerPack
+	if player_pack == null:
+		return
+	var character_profile: CharacterProfile = CharacterFace.resolve_character_profile(player_pack.character_name)
+	if character_profile != null:
+		character_container.apply_character_profile(character_profile)
 	_published_color_scheme_key = RenderContext.character_color_scheme_key(local_player.get_id())
 	character_container.register_render_color_scheme(render_context, local_player.get_id())
+	_apply_theme_profile(character_profile)
 
 #==tween==
 ## 角色卡对位：把本地玩家卡补间到角色立绘位置；已在位时由卫语句拦住。
@@ -169,9 +214,29 @@ func _update_character_pivot() -> void:
 		character_container.size.x / 2.0,
 		character_container.size.y
 	)
+## 选中态：读取本地玩家的选中标志并做差量提交；未变化即早退。
+## @internal
+func _update_selected_effects() -> void:
+	if not area or not (area is RenderAreaPlayers) or area.local_player == null:
+		return
+	var is_selected: bool = area.local_player.selected
+	if is_selected == _was_selected:
+		return
+	_was_selected = is_selected
+	selected_icon.visible = is_selected
+	if is_selected:
+		return
+	selected_icon.position = _icon_original_position
+## 选中图标浮动：逐帧程序化通道，不占补间槽位。
+## @internal
+func _update_floating_icon() -> void:
+	var offset: float = FLOAT_AMPLITUDE * sin(Time.get_ticks_msec() * FLOAT_FREQUENCY)
+	selected_icon.position = _icon_original_position + Vector2(0, offset)
 ## 本地玩家接收：设置卡片尺寸
 ## @signal_listener
 func _on_local_player_received(local_player: RenderItem) -> void:
+	_was_selected = local_player.selected
+	selected_icon.visible = _was_selected
 	local_player.set_item_size(background.size)
 	_publish_render_color_scheme(local_player)
 ## 处理伤害事件（触发角色受击动画）

@@ -113,11 +113,7 @@ const EASE_RISE_WALK: Tween.EaseType = Tween.EASE_IN_OUT
 func _ready() -> void:
 	_original_position = position
 	_original_rotation = rotation
-	if profile and profile.texture and character:
-		character.texture = profile.texture
-		character.hframes = profile.hframes
-		character.vframes = profile.vframes
-		character.frame = profile.idle_frame_normal
+	_apply_profile_texture()
 
 #==record==
 ## 受击首段目标位姿（三项总是成组使用）。
@@ -162,6 +158,20 @@ static func recover_duration(base_component_duration: float, neutral_ratio: floa
 	var correction: float = 1.0 + (1.0 / neutral_ratio - 1.0) * (1.0 - force_scale)
 	return base_component_duration * maxf(correction, 0.0)
 ## 取当前角色配置；未配置时为 null。
+## 应用角色配置：换贴图与帧定义；未配置时保持原观感。
+## @override
+func apply_character_profile(profile_overriding: CharacterProfile) -> void:
+	profile = profile_overriding
+	_apply_profile_texture()
+## 把当前配置的贴图与帧定义落到精灵；无配置时不动。
+## @internal
+func _apply_profile_texture() -> void:
+	if profile == null or profile.texture == null or character == null:
+		return
+	character.texture = profile.texture
+	character.hframes = profile.hframes
+	character.vframes = profile.vframes
+	character.frame = profile.idle_frame_normal
 ## @override
 func get_character_profile() -> CharacterProfile:
 	return profile

@@ -19,6 +19,7 @@ enum MainProperty {
 	MORALE_DEFENSE,
 	MORALE_LEVEL,
 	SPEED,
+	CHARACTER_NAME,
 	END
 }
 
@@ -48,6 +49,8 @@ const STANDARD_MORALE_DEFENSE: int = 0
 const STANDARD_MORALE_LEVEL: int = 0
 ## 标准速度
 const STANDARD_SPEED: int = 1
+## 标准角色渲染键
+const STANDARD_CHARACTER_NAME: StringName = &""
 
 ## 座位索引
 var seat_index: int
@@ -77,6 +80,8 @@ var morale_defense: int
 var morale_level: int
 ## 速度
 var speed: int
+## 角色渲染键（角色名，与卡牌名对等）
+var character_name: StringName
 
 ## 构造器，初始化所有字段。
 func _init(
@@ -94,7 +99,8 @@ func _init(
 	init_morale_attack: int = STANDARD_MORALE_ATTACK,
 	init_morale_defense: int = STANDARD_MORALE_DEFENSE,
 	init_morale_level: int = STANDARD_MORALE_LEVEL,
-	init_speed: int = STANDARD_SPEED
+	init_speed: int = STANDARD_SPEED,
+	init_character_name: StringName = STANDARD_CHARACTER_NAME
 ) -> void:
 	super._init(init_id)
 	seat_index = init_seat_index
@@ -111,6 +117,7 @@ func _init(
 	morale_defense = init_morale_defense
 	morale_level = init_morale_level
 	speed = init_speed
+	character_name = init_character_name
 ## 根据玩家实例创建数据包，并填充到 pack_overriding（若未提供则新建）。调用父类后填充玩家特有属性。
 ## @factory @seam_override
 static func init_from_item(item: Item, pack_overriding: ItemPack = PlayerPack.new()) -> PlayerPack:
@@ -132,6 +139,7 @@ static func init_from_item(item: Item, pack_overriding: ItemPack = PlayerPack.ne
 	base_pack.morale_defense = player.morale_defense
 	base_pack.morale_level = player.morale_level
 	base_pack.speed = player.get_attribute(&"speed")
+	base_pack.character_name = player.get_character_name()
 	base_pack.update_merge_mask()
 	return base_pack
 ## 序列化自身属性。
@@ -166,6 +174,8 @@ func serialize_to_buffer(buffer: StreamPeerBuffer) -> void:
 		SerializationUtil.write(buffer, morale_level)
 	if merge_mask & (1 << MainProperty.SPEED):
 		SerializationUtil.write(buffer, speed)
+	if merge_mask & (1 << MainProperty.CHARACTER_NAME):
+		SerializationUtil.write(buffer, character_name)
 ## 反序列化自身属性。
 ## @side_effect @seam_override
 ## @override
@@ -199,6 +209,8 @@ static func deserialize_from_buffer(buffer: StreamPeerBuffer, pack_overriding: T
 		pack_overriding.morale_level = SerializationUtil.read(buffer, TYPE_INT)
 	if pack_overriding.merge_mask & (1 << MainProperty.SPEED):
 		pack_overriding.speed = SerializationUtil.read(buffer, TYPE_INT)
+	if pack_overriding.merge_mask & (1 << MainProperty.CHARACTER_NAME):
+		pack_overriding.character_name = SerializationUtil.read(buffer, TYPE_STRING_NAME)
 	return pack_overriding
 ## 合并更新包。
 ## @chain_override @side_effect
@@ -232,6 +244,8 @@ func merge(update_pack: ItemPack) -> void:
 		morale_level = update_pack.morale_level
 	if update_pack.merge_mask & (1 << MainProperty.SPEED):
 		speed = update_pack.speed
+	if update_pack.merge_mask & (1 << MainProperty.CHARACTER_NAME):
+		character_name = update_pack.character_name
 ## 重置所有属性为标准态。
 ## @chain_override @side_effect
 func reset_to_standard() -> void:
@@ -250,6 +264,7 @@ func reset_to_standard() -> void:
 	morale_defense = STANDARD_MORALE_DEFENSE
 	morale_level = STANDARD_MORALE_LEVEL
 	speed = STANDARD_SPEED
+	character_name = STANDARD_CHARACTER_NAME
 ## 计算与旧包的差异掩码。
 ## @override @pure
 func calculate_delta_mask(old_pack: PlayerPack) -> int:
@@ -282,6 +297,8 @@ func calculate_delta_mask(old_pack: PlayerPack) -> int:
 		delta_mask |= 1 << MainProperty.MORALE_LEVEL
 	if speed != old_pack.speed:
 		delta_mask |= 1 << MainProperty.SPEED
+	if character_name != old_pack.character_name:
+		delta_mask |= 1 << MainProperty.CHARACTER_NAME
 	return delta_mask
 ## 更新合并掩码。
 ## @chain_override @side_effect
@@ -317,6 +334,8 @@ func update_merge_mask() -> void:
 		merge_mask |= 1 << MainProperty.MORALE_LEVEL
 	if speed != STANDARD_SPEED:
 		merge_mask |= 1 << MainProperty.SPEED
+	if character_name != STANDARD_CHARACTER_NAME:
+		merge_mask |= 1 << MainProperty.CHARACTER_NAME
 ## 返回类名静态方法。
 ## @override @pure
 static func get_class_name_static() -> StringName:
@@ -340,6 +359,7 @@ func _update_and_calculate_delta(player: Player) -> void:
 	_compare_update_morale_defense(player)
 	_compare_update_morale_level(player)
 	_compare_update_speed(player)
+	_compare_update_character_name(player)
 	version = (version + 1) % VERSION_MAX
 ## 比较并更新座位索引。
 ## @atomic
@@ -430,3 +450,9 @@ func _compare_update_speed(player: Player) -> void:
 	if speed != new_val:
 		merge_mask |= 1 << MainProperty.SPEED
 		speed = new_val
+## 比较并更新角色渲染键。
+## @atomic
+func _compare_update_character_name(player: Player) -> void:
+	if character_name != player.get_character_name():
+		merge_mask |= 1 << MainProperty.CHARACTER_NAME
+		character_name = player.get_character_name()

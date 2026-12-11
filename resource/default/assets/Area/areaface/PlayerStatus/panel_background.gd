@@ -7,28 +7,28 @@ extends Control
 ## 配色解算件
 const PanelPalette = preload("panel_palette.gd")
 ## 混色层节点名
-const N_WASH: StringName = &"TintWash_三色混合定基调"
+const N_WASH: StringName = &"TintWash"
 ## 扁平内板节点名
-const N_PLATE: StringName = &"InnerPlateFlat_纯色留白托数值"
+const N_PLATE: StringName = &"InnerPlateFlat"
 ## 描边带节点名
-const N_BORDER: StringName = &"BorderRich_三层描边立层次"
+const N_BORDER: StringName = &"BorderRich"
 ## 角标带节点名
-const N_BRACKETS: StringName = &"CornerBrackets_四角括号锁视区"
+const N_BRACKETS: StringName = &"CornerBrackets"
 ## 刻度带节点名
-const N_GRID: StringName = &"GridTicks_等距刻度给仪表语义"
+const N_GRID: StringName = &"GridTicks"
 ## 脊饰带节点名
-const N_CREST: StringName = &"CrestHeader_顶脊作标题锚"
+const N_CREST: StringName = &"CrestHeader"
 ## 底盘纹样节点名
-const N_PATTERN: StringName = &"PlatePattern_虎皮纹"
+const N_PATTERN: StringName = &"PlatePattern"
 ## 随动深度：底板与描边取同一档，整块背景作为一个单位随指针移动；刻度与角标再逐档加深。
 const BAND_DEPTHS: Dictionary = {
-	&"InnerPlateFlat_纯色留白托数值": 0.34,
-	&"PlatePattern_虎皮纹": 0.34,
-	&"TintWash_三色混合定基调": 0.34,
-	&"BorderRich_三层描边立层次": 0.34,
-	&"GridTicks_等距刻度给仪表语义": 0.48,
-	&"CornerBrackets_四角括号锁视区": 0.68,
-	&"CrestHeader_顶脊作标题锚": 0.80,
+	&"InnerPlateFlat": 0.34,
+	&"PlatePattern": 0.34,
+	&"TintWash": 0.34,
+	&"BorderRich": 0.34,
+	&"GridTicks": 0.48,
+	&"CornerBrackets": 0.68,
+	&"CrestHeader": 0.80,
 }
 ## 悬停强调时长（秒）
 const HOVER_TIME: float = 0.18
@@ -40,19 +40,28 @@ var _palette: PanelPaletteResult = null
 var _pattern_mode: int = 0
 ## 内板样式（只复制一次，之后改色不反复创建）
 var _plate_style: StyleBoxFlat = null
-## 悬停补间槽位：再次进出时接管旧补间，不叠加
+## 悬停补间槽位：接管旧补间，不叠加
 var _hover_tween: Tween = null
+## 自身区域内（每帧自算；接管后停用主循环，不再更新）
+var in_area: bool = false
+## 接管中的强调百分数（-1 表示未接管，走自算 in_area）
+var _manual_percent: int = -1
+## 已提交的强调百分数（用于差量，避免重复补间）
+var _committed_percent: int = 0
 
 #==lifecycle==
-## 就绪：先落默认配色，再接尺寸、悬停与内板样式。
+## 就绪：先落默认配色，再接内板样式；悬浮强调由每帧提交。
 ## @hook
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_PASS
 	_capture_plate_style()
 	clear_color_scheme()
-	mouse_entered.connect(_on_mouse_entered)
-	mouse_exited.connect(_on_mouse_exited)
 
+## 每帧：自算自身区域并提交强调目标；被接管时本循环停用。
+## @override
+func _process(_delta: float) -> void:
+	in_area = Rect2(Vector2.ZERO, size).has_point(get_local_mouse_position())
+	_commit_emphasis()
 #==public_methods==
 ## 应用色系：entries 为 PanelColorEntry 数组，允许为空或任意组合。
 ## @facade
@@ -92,6 +101,12 @@ func bind_parallax(runtime: RefCounted) -> void:
 		if band == null:
 			continue
 		runtime.call(&"add", band, BAND_DEPTHS[band_name])
+## 悬浮强调：默认按自身 in_area 折算；传入百分数即接管并停用自算主循环，负数交回自算。
+## @facade @seam
+func update_hover(emphasis_percent_overriding: int = -1) -> void:
+	_manual_percent = -1 if emphasis_percent_overriding < 0 else mini(emphasis_percent_overriding, 100)
+	set_process(_manual_percent < 0)
+	_commit_emphasis()
 
 #==private_methods==
 ## 解算并下发配色到各带。
@@ -139,14 +154,14 @@ func _apply_ornaments() -> void:
 		ornament.set(&"palette", _palette)
 		ornament.queue_redraw()
 ## 指针移入：装饰带抬亮，接替原「切详细风」的提示作用。
-## @hook
-func _on_mouse_entered() -> void:
-	_tween_emphasis(1.0)
-
-## 指针移出：回落常态。
-## @hook
-func _on_mouse_exited() -> void:
-	_tween_emphasis(0.0)
+## 提交强调目标：接管值优先，否则按自算 in_area 折算 100/0；与已提交值相同即早退。
+## @internal
+func _commit_emphasis() -> void:
+	var percent: int = _manual_percent if _manual_percent >= 0 else (100 if in_area else 0)
+	if percent == _committed_percent:
+		return
+	_committed_percent = percent
+	_tween_emphasis(float(percent) / 100.0)
 
 ## 强调系数补间：接管旧补间，不叠加。
 func _tween_emphasis(target: float) -> void:
