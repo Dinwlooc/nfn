@@ -257,11 +257,18 @@ func get_card_face(card: RenderItem) -> CardFace:
 func connect_cards_signals(card: RenderItem) -> void:
 	super.connect_cards_signals(card)
 	card.request_release.connect(_on_card_released)
-## 卡牌断开：清掉释放引用后交给基类清理。
+## 卡牌断开：本区不再持有该卡时，先终止跟随补间并结束拖拽态，再交给基类清理。
 ## @chain_override @signal_listener
 func disconnect_card_signals(card: RenderItem) -> void:
 	if _release_card == card:
 		_release_card = null
+		if drag_tween and drag_tween.is_valid():
+			drag_tween.kill()
+		drag_tween = null
+	# 卡牌已换区：残余补间会把全局鼠标值写进新区域的局部坐标，拖拽态也不会再被收尾回调结束
+	if render_context and render_context.get_dragged_card() == card:
+		render_context.remove_card_on_drag()
+		card.request_cancel_dragging()
 	super.disconnect_card_signals(card)
 	card.request_release.disconnect(_on_card_released)
 ## 卡牌请求释放：仍在拖拽的卡先演过冲收尾，结束后再结束拖拽。

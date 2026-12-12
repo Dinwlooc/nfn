@@ -78,7 +78,8 @@ static func do_layout_reset(master_tween: Tween, cards: Array[RenderItem], total
 ## 拖拽跟随补间：跟鼠标走，随后回正旋转与缩放。
 ## @atomic
 static func do_drag_follow(drag_tween: Tween, card: RenderItem, mouse_pos: Vector2, _total_scale_factor: float) -> void:
-	var dx: float = card.position.x - mouse_pos.x
+	# 水平差取卡面视觉中心与鼠标之差：中心与鼠标重合时随动参数归中
+	var dx: float = card.get_global_rect().get_center().x - mouse_pos.x
 	var target_rot: float = _compute_rotation_from_dx(dx)
 	var target_scale_x: float = _compute_scale_from_dx(dx)
 	drag_tween.set_parallel(true)

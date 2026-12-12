@@ -80,6 +80,13 @@ func on_cancel_drag(item:RenderItem) -> void:
 	if render_context.get_dragged_card() == item:
 		render_context.remove_card_on_drag()
 
+## 拖拽释放：默认由状态管理器结束拖拽态，未接管释放演出的区域无须另行实现
+func on_release(item:RenderItem) -> void:
+	if not render_context:
+		return
+	if render_context.get_dragged_card() == item:
+		render_context.remove_card_on_drag()
+
 ## 修改选择数量上限并广播
 func change_select_limit(new_limit)->void:
 	select_limit = new_limit

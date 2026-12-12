@@ -43,6 +43,7 @@ func _connect_item_to_area(item: RenderItem) -> void:
 	item.request_drag.connect(on_drag)
 	item.request_cancel_dragged.connect(on_cancel_drag)
 	item.request_select.connect(on_select)
+	item.request_release.connect(on_release)
 
 ## 断开当前区域与[param item]之间的所有信号连接。
 ## @override
@@ -52,6 +53,8 @@ func _disconnect_item_from_area(item: RenderItem) -> void:
 		item.request_drag.disconnect(on_drag)
 	if item.request_select.is_connected(on_select):
 		item.request_select.disconnect(on_select)
+	if item.request_release.is_connected(on_release):
+		item.request_release.disconnect(on_release)
 	if item.request_cancel_dragged.is_connected(on_cancel_drag):
 		item.request_cancel_dragged.disconnect(on_cancel_drag)
 # ==================== 核心逻辑处理 ====================
