@@ -1,24 +1,9 @@
-[gd_scene load_steps=7 format=3]
+[gd_scene format=3 uid="uid://bkn7ygmsj3u6"]
 
-[ext_resource type="Script" path="res://resource/default/assets/Area/areaface/PlayerStatus/panel_background.gd" id="1_bg"]
-[ext_resource type="Shader" path="res://resource/default/shader/gdshader/panel_wash.gdshader" id="2_wash"]
-[ext_resource type="Script" path="res://resource/default/assets/Area/areaface/PlayerStatus/panel_ornament.gd" id="3_orn"]
-[ext_resource type="Shader" path="res://resource/default/shader/gdshader/panel_surface_pattern.gdshader" id="4_pattern"]
-
-[sub_resource type="ShaderMaterial" id="ShaderMaterial_pattern"]
-resource_local_to_scene = true
-shader = ExtResource("4_pattern")
-shader_parameter/pattern_mode = 0
-shader_parameter/stripe_color = Color(1, 0.68, 0.12, 1)
-shader_parameter/stripe_alpha = 0.55
-shader_parameter/stripe_scale = 7.0
-[sub_resource type="ShaderMaterial" id="ShaderMaterial_wash"]
-resource_local_to_scene = true
-shader = ExtResource("2_wash")
-shader_parameter/wash_main = Color(0.99, 0.55, 0.16, 0.16)
-shader_parameter/wash_accent = Color(0.88, 0.3, 0.08, 0.1)
-shader_parameter/wash_light = Color(1, 0.85, 0.5, 0)
-shader_parameter/wash_enabled = 1.0
+[ext_resource type="Script" uid="uid://b3jr88272quyw" path="res://resource/default/assets/Area/areaface/PlayerStatus/panel_background.gd" id="1_bg"]
+[ext_resource type="Shader" uid="uid://blclna1eh6qad" path="res://resource/default/shader/gdshader/panel_wash.gdshader" id="2_wash"]
+[ext_resource type="Script" uid="uid://c2ojqhqemx33a" path="res://resource/default/assets/Area/areaface/PlayerStatus/panel_ornament.gd" id="3_orn"]
+[ext_resource type="Shader" uid="uid://dav035gnt8mwv" path="res://resource/default/shader/gdshader/panel_surface_pattern.gdshader" id="4_pattern"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_plate"]
 resource_local_to_scene = true
@@ -29,9 +14,31 @@ border_width_right = 1
 border_width_bottom = 1
 border_color = Color(0, 0, 0, 0.55)
 corner_detail = 1
-anti_aliasing = true
 
-[node name="PanelBackground" type="Control"]
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_wash"]
+resource_local_to_scene = true
+shader = ExtResource("2_wash")
+shader_parameter/wash_main = Color(0.99, 0.55, 0.16, 0.16)
+shader_parameter/wash_accent = Color(0.88, 0.3, 0.08, 0.1)
+shader_parameter/wash_light = Color(1, 0.85, 0.5, 0)
+shader_parameter/wash_enabled = 1.0
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_pattern"]
+resource_local_to_scene = true
+shader = ExtResource("4_pattern")
+shader_parameter/pattern_mode = 0
+shader_parameter/stripe_color = Color(1, 0.68, 0.12, 1)
+shader_parameter/stripe_alpha = 0.55
+shader_parameter/stripe_scale = 7.0
+shader_parameter/stripe_width = 0.26
+shader_parameter/stripe_softness = 0.9
+shader_parameter/stripe_warp = 0.35
+shader_parameter/stripe_break = 0.45
+shader_parameter/stripe_taper = 0.6
+shader_parameter/stripe_seed = 0.0
+shader_parameter/stripe_aspect = Vector2(1, 1.5)
+
+[node name="PanelBackground" type="Control" unique_id=1955175151]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -41,7 +48,7 @@ grow_vertical = 2
 mouse_filter = 1
 script = ExtResource("1_bg")
 
-[node name="InnerPlateFlat" type="Panel" parent="."]
+[node name="InnerPlateFlat" type="Panel" parent="." unique_id=27554292]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -55,7 +62,7 @@ grow_vertical = 2
 mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_plate")
 
-[node name="TintWash" type="ColorRect" parent="."]
+[node name="TintWash" type="ColorRect" parent="." unique_id=778231923]
 material = SubResource("ShaderMaterial_wash")
 layout_mode = 1
 anchors_preset = 15
@@ -64,8 +71,8 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
-color = Color(1, 1, 1, 1)
-[node name="PlatePattern" type="ColorRect" parent="."]
+
+[node name="PlatePattern" type="ColorRect" parent="." unique_id=1559869928]
 visible = false
 material = SubResource("ShaderMaterial_pattern")
 layout_mode = 1
@@ -79,9 +86,8 @@ offset_bottom = -9.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
-color = Color(1, 1, 1, 1)
 
-[node name="BorderRich" type="Control" parent="."]
+[node name="BorderRich" type="Control" parent="." unique_id=1208001312]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -90,9 +96,8 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 script = ExtResource("3_orn")
-part = 0
 
-[node name="CornerBrackets" type="Control" parent="."]
+[node name="CornerBrackets" type="Control" parent="." unique_id=718880491]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -103,7 +108,7 @@ mouse_filter = 2
 script = ExtResource("3_orn")
 part = 1
 
-[node name="GridTicks" type="Control" parent="."]
+[node name="GridTicks" type="Control" parent="." unique_id=1780652738]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -114,7 +119,7 @@ mouse_filter = 2
 script = ExtResource("3_orn")
 part = 2
 
-[node name="CrestHeader" type="Control" parent="."]
+[node name="CrestHeader" type="Control" parent="." unique_id=1809493885]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -124,4 +129,3 @@ grow_vertical = 2
 mouse_filter = 2
 script = ExtResource("3_orn")
 part = 3
-

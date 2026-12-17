@@ -1,4 +1,4 @@
-[gd_resource type="Resource" script_class="CharacterFacePreset" format=3]
+[gd_resource type="Resource" script_class="CharacterFacePreset" format=3 uid="uid://clw2nkcf4cmxr"]
 
 [ext_resource type="Script" uid="uid://it8hnl46bnda" path="res://lab/characterface_lab/CharacterFacePreset.gd" id="1_preset"]
 

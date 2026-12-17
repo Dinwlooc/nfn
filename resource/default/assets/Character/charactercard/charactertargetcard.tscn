@@ -7,7 +7,7 @@
 [ext_resource type="Theme" uid="uid://c7plfql805fgp" path="res://resource/default/tres/LineEdit_theme.tres" id="4_gn4qo"]
 [ext_resource type="PackedScene" uid="uid://2reoptdkag2j" path="res://resource/default/assets/Area/areaface/areaface_target_hand.tscn" id="4_iwfka"]
 [ext_resource type="Texture2D" uid="uid://caivq3rbvlms4" path="res://resource/default/assets/Character/character_selected_icon.png" id="5_ct3wd"]
-[ext_resource type="PackedScene" path="res://resource/default/assets/Area/areaface/PlayerStatus/panel_background.tscn" id="6_chrome"]
+[ext_resource type="PackedScene" uid="uid://bkn7ygmsj3u6" path="res://resource/default/assets/Area/areaface/PlayerStatus/panel_background.tscn" id="6_chrome"]
 
 [node name="CharacterTargetCard" type="Control" unique_id=1319322203]
 custom_minimum_size = Vector2(236, 236)

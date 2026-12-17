@@ -1,12 +1,11 @@
-[gd_scene format=3]
+[gd_scene format=3 uid="uid://dk6bm0j3xk2gj"]
 
 [ext_resource type="Script" uid="uid://dlga3gpytlkto" path="res://lab/config_lab/config_lab.gd" id="1_lab"]
 
-[node name="ConfigLabSystem" type="Control"]
+[node name="ConfigLabSystem" type="Control" unique_id=1012130930]
 layout_mode = 3
 anchors_preset = 0
 offset_right = 1600.0
 offset_bottom = 900.0
 script = ExtResource("1_lab")
-scope = &"system"
 lab_title = "系统端配置表"

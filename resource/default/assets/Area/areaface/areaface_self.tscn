@@ -16,7 +16,7 @@ pivot_offset = Vector2(102, 181)
 script = ExtResource("1_fqk35")
 metadata/_custom_type_script = "uid://btwt7f8flx66t"
 
-[node name="PanelBackground" parent="." instance=ExtResource("3_chrome")]
+[node name="PanelBackground" parent="." unique_id=438302548 instance=ExtResource("3_chrome")]
 layout_mode = 1
 
 [node name="Backgound" type="ColorRect" parent="." unique_id=522271829]
@@ -53,7 +53,7 @@ offset_bottom = 387.39532
 scale = Vector2(1.8, 1.8)
 mouse_filter = 2
 
-[node name="SelectedIcon" type="TextureRect" parent="BackgoundCharacter"]
+[node name="SelectedIcon" type="TextureRect" parent="BackgoundCharacter" unique_id=1031076326]
 visible = false
 layout_mode = 0
 offset_right = 179.0

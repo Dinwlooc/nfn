@@ -1,8 +1,8 @@
-[gd_scene load_steps=2 format=3 uid="uid://cwwsimyoypxle"]
+[gd_scene format=3 uid="uid://cwwsimyoypxle"]
 
 [ext_resource type="Script" uid="uid://cwk8mdw1p6uep" path="res://resource/default/assets/Area/areaface/areaface_targets.gd" id="1_h4lv7"]
 
-[node name="AreaFaceTargets" type="Control"]
+[node name="AreaFaceTargets" type="Control" unique_id=1752751027]
 clip_contents = true
 layout_mode = 3
 anchors_preset = 0

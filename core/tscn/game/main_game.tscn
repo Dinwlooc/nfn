@@ -129,7 +129,6 @@ offset_bottom = 826.0
 
 [node name="AreaFaceSelf_Properties" parent="Control/AreaPlayers" unique_id=1317956383 instance=ExtResource("12_f8lnr")]
 layout_mode = 1
-anchors_preset = 0
 offset_left = 21.0
 offset_top = 450.0
 offset_right = 143.394

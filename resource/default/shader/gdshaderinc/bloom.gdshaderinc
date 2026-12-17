@@ -46,63 +46,63 @@ const int BLOOM_OUTER_TAPS = 16;
 const float BLOOM_INNER_RATIO = 0.45;
 
 vec3 apply_bloom(sampler2D tex, vec2 uv, vec3 base_color, float time, vec2 texel_size) {
-    if (!enable_bloom || bloom_intensity <= 0.0 || spread <= 0.0) return base_color;
+	if (!enable_bloom || bloom_intensity <= 0.0 || spread <= 0.0) return base_color;
 
-    float base_lum = dot(base_color, BLOOM_LUMA);
-    float knee = max(threshold_softness, 0.0001);
-    vec2 radius = texel_size * spread;
+	float base_lum = dot(base_color, BLOOM_LUMA);
+	float knee = max(threshold_softness, 0.0001);
+	vec2 radius = texel_size * spread;
 
-    // 逐像素旋转采样核，避免固定的环状采样在画面里留下规则条纹。
-    float noise = fract(sin(dot(uv / max(texel_size, vec2(0.000001)), vec2(12.9898, 78.233))) * 43758.5453);
-    float rotation = noise * BLOOM_TAU * sample_jitter;
+	// 逐像素旋转采样核，避免固定的环状采样在画面里留下规则条纹。
+	float noise = fract(sin(dot(uv / max(texel_size, vec2(0.000001)), vec2(12.9898, 78.233))) * 43758.5453);
+	float rotation = noise * BLOOM_TAU * sample_jitter;
 
-    float sum_weight = 0.0;
-    vec3 sum_color = vec3(0.0);
+	float sum_weight = 0.0;
+	vec3 sum_color = vec3(0.0);
 
-    // 中心样本保留当前像素附近的真实亮度，权重较低。
-    vec4 center_sample = textureLod(tex, uv, 0.0);
-    float center_luma = dot(center_sample.rgb, BLOOM_LUMA);
-    float center_gate = smoothstep(threshold_min, threshold_min + knee, center_luma);
-    float center_weight = 0.6;
-    sum_color += center_sample.rgb * center_gate * center_weight;
-    sum_weight += center_weight;
+	// 中心样本保留当前像素附近的真实亮度，权重较低。
+	vec4 center_sample = textureLod(tex, uv, 0.0);
+	float center_luma = dot(center_sample.rgb, BLOOM_LUMA);
+	float center_gate = smoothstep(threshold_min, threshold_min + knee, center_luma);
+	float center_weight = 0.6;
+	sum_color += center_sample.rgb * center_gate * center_weight;
+	sum_weight += center_weight;
 
-    // 内环：8 个样本，半径 0.45R；外环：16 个样本，半径 1.0R；两环角度错开。
-    for (int i = 0; i < BLOOM_INNER_TAPS; i++) {
-        float angle = rotation + (float(i) + 0.5) * BLOOM_TAU / float(BLOOM_INNER_TAPS);
-        vec2 offset = vec2(cos(angle), sin(angle)) * radius * BLOOM_INNER_RATIO;
-        vec4 sample_color = textureLod(tex, uv + offset, sample_mip);
-        float sample_luma = dot(sample_color.rgb, BLOOM_LUMA);
-        float gate = smoothstep(threshold_min, threshold_min + knee, sample_luma);
-        float weight = exp(-1.1 * BLOOM_INNER_RATIO * BLOOM_INNER_RATIO);
-        sum_color += sample_color.rgb * gate * weight;
-        sum_weight += weight;
-    }
+	// 内环：8 个样本，半径 0.45R；外环：16 个样本，半径 1.0R；两环角度错开。
+	for (int i = 0; i < BLOOM_INNER_TAPS; i++) {
+		float angle = rotation + (float(i) + 0.5) * BLOOM_TAU / float(BLOOM_INNER_TAPS);
+		vec2 offset = vec2(cos(angle), sin(angle)) * radius * BLOOM_INNER_RATIO;
+		vec4 sample_color = textureLod(tex, uv + offset, sample_mip);
+		float sample_luma = dot(sample_color.rgb, BLOOM_LUMA);
+		float gate = smoothstep(threshold_min, threshold_min + knee, sample_luma);
+		float weight = exp(-1.1 * BLOOM_INNER_RATIO * BLOOM_INNER_RATIO);
+		sum_color += sample_color.rgb * gate * weight;
+		sum_weight += weight;
+	}
 
-    for (int i = 0; i < BLOOM_OUTER_TAPS; i++) {
-        float angle = rotation + (float(i) + 0.5) * BLOOM_TAU / float(BLOOM_OUTER_TAPS);
-        vec2 offset = vec2(cos(angle), sin(angle)) * radius;
-        vec4 sample_color = textureLod(tex, uv + offset, sample_mip);
-        float sample_luma = dot(sample_color.rgb, BLOOM_LUMA);
-        float gate = smoothstep(threshold_min, threshold_min + knee, sample_luma);
-        float weight = exp(-1.1);
-        sum_color += sample_color.rgb * gate * weight;
-        sum_weight += weight;
-    }
+	for (int i = 0; i < BLOOM_OUTER_TAPS; i++) {
+		float angle = rotation + (float(i) + 0.5) * BLOOM_TAU / float(BLOOM_OUTER_TAPS);
+		vec2 offset = vec2(cos(angle), sin(angle)) * radius;
+		vec4 sample_color = textureLod(tex, uv + offset, sample_mip);
+		float sample_luma = dot(sample_color.rgb, BLOOM_LUMA);
+		float gate = smoothstep(threshold_min, threshold_min + knee, sample_luma);
+		float weight = exp(-1.1);
+		sum_color += sample_color.rgb * gate * weight;
+		sum_weight += weight;
+	}
 
-    float intensity_final = bloom_intensity;
-    if (enable_pulse) {
-        float wave = 0.5 + 0.5 * sin(time * pulse_speed);
-        intensity_final *= mix(1.0 - pulse_depth, 1.0, wave);
-    }
+	float intensity_final = bloom_intensity;
+	if (enable_pulse) {
+		float wave = 0.5 + 0.5 * sin(time * pulse_speed);
+		intensity_final *= mix(1.0 - pulse_depth, 1.0, wave);
+	}
 
-    vec3 bloom = (sum_color / max(sum_weight, 0.0001)) * intensity_final;
-    float add_luma = dot(bloom, BLOOM_LUMA);
-    float room = max(0.0, brightness_upper_limit - base_lum);
-    // 平滑天花板：加法在 room 附近渐近收束，避免逐像素硬切换造成亮度断层。
-    float allowed = room * add_luma / (add_luma + room + 0.0001);
-    float gain = add_luma > 0.0 ? allowed / add_luma : 0.0;
+	vec3 bloom = (sum_color / max(sum_weight, 0.0001)) * intensity_final;
+	float add_luma = dot(bloom, BLOOM_LUMA);
+	float room = max(0.0, brightness_upper_limit - base_lum);
+	// 平滑天花板：加法在 room 附近渐近收束，避免逐像素硬切换造成亮度断层。
+	float allowed = room * add_luma / (add_luma + room + 0.0001);
+	float gain = add_luma > 0.0 ? allowed / add_luma : 0.0;
 
-    return base_color + bloom * gain;
+	return base_color + bloom * gain;
 }
 #endif

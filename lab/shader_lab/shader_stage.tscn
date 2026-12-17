@@ -1,6 +1,6 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene format=3 uid="uid://bfpgnansh0i2s"]
 
-[ext_resource type="Script" path="res://lab/shader_lab/ShaderStage.gd" id="1_stage"]
+[ext_resource type="Script" uid="uid://qf5x6fuv2jxy" path="res://lab/shader_lab/ShaderStage.gd" id="1_stage"]
 
-[node name="ShaderStage" type="TextureRect"]
+[node name="ShaderStage" type="TextureRect" unique_id=1361714832]
 script = ExtResource("1_stage")

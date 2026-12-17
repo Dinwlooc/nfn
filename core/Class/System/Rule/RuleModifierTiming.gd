@@ -16,26 +16,26 @@ enum Timing {
 }
 
 ## 统一检查方法
-static func check(ctx: CommandContext, card: Card, timing: Timing) -> bool:
+static func check(ctx: CommandContext, creator: Item, timing: Timing) -> bool:
 	match timing:
 		Timing.SETTLE_EFFECT:
-			return is_settle_effect(ctx, card)
+			return is_settle_effect(ctx, creator)
 		Timing.SUPPRESSING:
-			return is_suppressing(ctx, card)
+			return is_suppressing(ctx, creator)
 		Timing.BEING_SUPPRESSED:
-			return is_being_suppressed(ctx, card)
+			return is_being_suppressed(ctx, creator)
 		Timing.DUEL_START_FROM_BATTLE:
-			return is_duel_start_from_battle(ctx, card)
+			return is_duel_start_from_battle(ctx, creator)
 		Timing.DUEL_START_FROM_SETTLE:
-			return is_duel_start_from_settle(ctx, card)
+			return is_duel_start_from_settle(ctx, creator)
 		Timing.ANY_DUEL_START:
-			return is_any_duel_start(ctx, card)
+			return is_any_duel_start(ctx, creator)
 		Timing.DISCARD:
-			return is_discard(ctx, card)
+			return is_discard(ctx, creator)
 		Timing.PLAY:
-			return is_play(ctx, card)
+			return is_play(ctx, creator)
 		Timing.SKILL_PHASE:
-			return is_skill_phase(ctx, card)
+			return is_skill_phase(ctx, creator)
 		_:
 			return false
 
@@ -43,37 +43,37 @@ static func check(ctx: CommandContext, card: Card, timing: Timing) -> bool:
 
 ## 是否处于该牌的结算效果阶段
 ## @pure
-static func is_settle_effect(ctx: CommandContext, card: Card) -> bool:
+static func is_settle_effect(ctx: CommandContext, creator: Item) -> bool:
 	if not (ctx is SettleCommand.Context):
 		return false
 	var sctx: SettleCommand.Context = ctx as SettleCommand.Context
 	if sctx.phase != SettleCommand.Context.Phase.EFFECT:
 		return false
-	return sctx.get_settle_card() == card
+	return sctx.get_settle_card() == creator
 
 ## 是否正在压制（斗牌预拼点阶段的顶部牌）
 ## @pure
-static func is_suppressing(ctx: CommandContext, source_card: Card) -> bool:
+static func is_suppressing(ctx: CommandContext, source_creator: Item) -> bool:
 	if not (ctx is BattleCommand.Context):
 		return false
 	var bctx: BattleCommand.Context = ctx as BattleCommand.Context
 	if bctx.phase != BattleCommand.Context.Phase.PRE_DUEL:
 		return false
-	return bctx.top_card == source_card
+	return bctx.top_card == source_creator
 
 ## 是否正被压制（斗牌预拼点阶段的第二张牌）
 ## @pure
-static func is_being_suppressed(ctx: CommandContext, target_card: Card) -> bool:
+static func is_being_suppressed(ctx: CommandContext, target_creator: Item) -> bool:
 	if not (ctx is BattleCommand.Context):
 		return false
 	var bctx: BattleCommand.Context = ctx as BattleCommand.Context
 	if bctx.phase != BattleCommand.Context.Phase.PRE_DUEL:
 		return false
-	return bctx.second_card == target_card
+	return bctx.second_card == target_creator
 
 ## 是否由斗牌发起的拼点开始
 ## @pure
-static func is_duel_start_from_battle(ctx: CommandContext, _card: Card) -> bool:
+static func is_duel_start_from_battle(ctx: CommandContext, _creator: Item) -> bool:
 	if not (ctx is DuelCommand.Context):
 		return false
 	var dctx: DuelCommand.Context = ctx as DuelCommand.Context
@@ -83,7 +83,7 @@ static func is_duel_start_from_battle(ctx: CommandContext, _card: Card) -> bool:
 
 ## 是否由结算发起的拼点开始
 ## @pure
-static func is_duel_start_from_settle(ctx: CommandContext, _card: Card) -> bool:
+static func is_duel_start_from_settle(ctx: CommandContext, _creator: Item) -> bool:
 	if not (ctx is DuelCommand.Context):
 		return false
 	var dctx: DuelCommand.Context = ctx as DuelCommand.Context
@@ -93,7 +93,7 @@ static func is_duel_start_from_settle(ctx: CommandContext, _card: Card) -> bool:
 
 ## 是否为任意拼点的开始阶段
 ## @pure
-static func is_any_duel_start(ctx: CommandContext, _card: Card) -> bool:
+static func is_any_duel_start(ctx: CommandContext, _creator: Item) -> bool:
 	if not (ctx is DuelCommand.Context):
 		return false
 	var dctx: DuelCommand.Context = ctx as DuelCommand.Context
@@ -101,34 +101,34 @@ static func is_any_duel_start(ctx: CommandContext, _card: Card) -> bool:
 
 ## 是否正处于该牌的弃置移动中
 ## @pure
-static func is_discard(ctx: CommandContext, card: Card) -> bool:
+static func is_discard(ctx: CommandContext, creator: Item) -> bool:
 	if not (ctx is DiscardCardsCommand.Context):
 		return false
 	var dctx: DiscardCardsCommand.Context = ctx as DiscardCardsCommand.Context
 	if dctx.phase < CardMoveCommand.Context.Phase.MOVE_IN:
 		return false
-	if not dctx.get_moved_cards().has(card):
+	if not dctx.get_moved_cards().has(creator):
 		return false
 	return true
 
 ## 是否正处于该牌的打牌移动中
 ## @pure
-static func is_play(ctx: CommandContext, card: Card) -> bool:
+static func is_play(ctx: CommandContext, creator: Item) -> bool:
 	if not (ctx is PlayCardsCommand.Context):
 		return false
 	var pctx: PlayCardsCommand.Context = ctx as PlayCardsCommand.Context
 	if pctx.phase < CardMoveCommand.Context.Phase.MOVE_IN:
 		return false
-	if not pctx.get_moved_cards().has(card):
+	if not pctx.get_moved_cards().has(creator):
 		return false
 	return true
 
 ## 是否处于该技能牌的技能阶段
 ## @pure
-static func is_skill_phase(ctx: CommandContext, card: Card) -> bool:
+static func is_skill_phase(ctx: CommandContext, creator: Item) -> bool:
 	if not (ctx is SkillCommand.Context):
 		return false
 	var sctx: SkillCommand.Context = ctx as SkillCommand.Context
 	if sctx.phase != SkillCommand.Context.Phase.SKILL:
 		return false
-	return sctx.skill_card == card
+	return sctx.skill_card == creator

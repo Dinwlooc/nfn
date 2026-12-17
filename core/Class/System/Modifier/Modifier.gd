@@ -24,11 +24,7 @@ func process(_context: CommandContext, _state: GameState, modifier_ctx: Modifier
 ## @param creator 挂载者（Item）
 ## @return 若检查通过则返回 true，否则 false
 func _check_timing(timing: int, ctx: CommandContext, creator: Item) -> bool:
-	if not (creator is Card):
-		return false
-	if not RuleModifierTiming.check(ctx, creator as Card, timing):
-		return false
-	return true
+	return RuleModifierTiming.check(ctx, creator, timing)
 
 ## 辅助方法：将命令加入修饰器上下文的待发送队列，并自动设置 COMMAND_SENT 标志
 ## @param command 要发送的命令
