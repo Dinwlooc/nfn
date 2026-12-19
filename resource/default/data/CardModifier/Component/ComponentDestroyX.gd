@@ -18,22 +18,15 @@ static func generate_command(
 	_game_state: GameState
 ) -> BehaviorCommand:
 	if x < target_card.get_attribute(&"power"):
-		var buff := SimpleAttributeBuffBuilder.create_attribute_buff(
-			buff_name,
-			target_card.attributeModifiers,
+		var stack_count: int = source_card.attributeModifiers.compute_with_temporary_bonus(buff_name, x)
+		var modifier_value: float = -float(x) * float(stack_count)
+		var modifier_key: StringName = StringName("%s_%s" % [buff_name, str(source_card.get_id())])
+		return AttributeModifierCommand.new(
+			target_card,
 			&"power",
 			AttributeModifiers.TYPE_BASE_ADD,
-			false,
-			float(-x),
-			0
-		)
-		return BuffCommand.new(
-			target_card.buff_modifiers,
-			buff,
-			BuffCommand.Context.BuffMode.APPLY,
-			source_card.attributeModifiers.compute_with_temporary_bonus(buff_name, x),
-			source_card,
-			source_player
+			modifier_key,
+			modifier_value
 		)
 	return DestroyCardsCommand.new(
 		target_area,

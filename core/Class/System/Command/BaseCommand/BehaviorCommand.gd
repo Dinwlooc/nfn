@@ -39,6 +39,12 @@ func append_companion_command(command: BehaviorCommand,companion_source_overridi
 	if command._context:
 		command._context.set_companion_source(companion_source_overriding)
 	companion_command_requested.emit(command)
+## 登记一个属于该命令动作源的实体
+## @side_effect
+func add_source_item(item: Item) -> void:
+	if _context == null:
+		return
+	_context.add_source_item(item)
 ## 取消命令
 ## @internal
 func cancel()->void:

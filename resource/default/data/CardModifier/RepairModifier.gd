@@ -29,5 +29,6 @@ func process(ctx: CommandContext, _state: GameState, modifier_ctx: ModifierConte
 			DamageCommand.SourceMechanism.GENERAL,
 			source_player_id
 		)
+		heal_cmd.add_source_item(creator)
 		_send_command(heal_cmd, modifier_ctx)
 	return modifier_ctx

@@ -27,6 +27,8 @@ var can_be_cancelled: bool = true
 var companion_source: WeakRef
 ## 失败原因文本
 var error: String = ""
+## 同属本次命令动作源的游戏实体（玩家、卡牌、其他 Item 均可）
+var source_items: Array[Item] = []
 
 ## @zero_instance
 static var NULL_CONTEXT: CommandContext = CommandContext.new()
@@ -58,6 +60,18 @@ func get_primary_modifier_players() -> Array[Player]:
 func set_companion_source(new_companion_source: CommandContext) -> CommandContext:
 	companion_source = weakref(new_companion_source)
 	return self
+## 追加一个命令动作源实体
+## @side_effect
+func add_source_item(item: Item) -> void:
+	if item == null:
+		return
+	if source_items.has(item):
+		return
+	source_items.append(item)
+## 取全部命令动作源实体
+## @pure
+func get_source_items() -> Array[Item]:
+	return source_items
 ## @nullable_pure
 func get_companion_source() -> CommandContext:
 	return companion_source.get_ref()

@@ -1,0 +1,289 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://lab/buff_lab/buff_lab.gd" id="1_lab"]
+[ext_resource type="Script" path="res://lab/lab_core/LabPresetList.gd" id="2_preset"]
+
+[node name="BuffLab" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_lab")
+lab_id = &"buff"
+lab_scope = &"render"
+lab_table = &"lab"
+lab_title = "Buff实验室"
+headless_timeout = 30.0
+
+[node name="Backdrop" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.08, 0.09, 0.11, 1)
+
+[node name="LayoutRoot" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 16
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_right = 16
+theme_override_constants/margin_bottom = 12
+
+[node name="RootVBox" type="VBoxContainer" parent="LayoutRoot"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="HeaderBar" type="HBoxContainer" parent="LayoutRoot/RootVBox"]
+layout_mode = 2
+
+[node name="TitleLabel" type="Label" parent="LayoutRoot/RootVBox/HeaderBar"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 22
+text = "Buff实验室"
+
+[node name="StatusLabel" type="Label" parent="LayoutRoot/RootVBox/HeaderBar"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "就绪"
+
+[node name="Tabs" type="TabContainer" parent="LayoutRoot/RootVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="ObservePage" type="VBoxContainer" parent="LayoutRoot/RootVBox/Tabs"]
+layout_mode = 2
+metadata/_tab_name = "观测台"
+
+[node name="ObserveSplit" type="HSplitContainer" parent="LayoutRoot/RootVBox/Tabs/ObservePage"]
+layout_mode = 2
+size_flags_vertical = 3
+split_offset = 0
+
+[node name="PresetPanel" type="PanelContainer" parent="LayoutRoot/RootVBox/Tabs/ObservePage/ObserveSplit"]
+custom_minimum_size = Vector2(240, 0)
+layout_mode = 2
+
+[node name="PresetMargin" type="MarginContainer" parent="LayoutRoot/RootVBox/Tabs/ObservePage/ObserveSplit/PresetPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 10
+theme_override_constants/margin_top = 10
+theme_override_constants/margin_right = 10
+theme_override_constants/margin_bottom = 10
+
+[node name="PresetColumn" type="VBoxContainer" parent="LayoutRoot/RootVBox/Tabs/ObservePage/ObserveSplit/PresetPanel/PresetMargin"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="PresetCaption" type="Label" parent="LayoutRoot/RootVBox/Tabs/ObservePage/ObserveSplit/PresetPanel/PresetMargin/PresetColumn"]
+layout_mode = 2
+text = "观测预设"
+
+[node name="PresetScroll" type="ScrollContainer" parent="LayoutRoot/RootVBox/Tabs/ObservePage/ObserveSplit/PresetPanel/PresetMargin/PresetColumn"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="PresetList" type="VBoxContainer" parent="LayoutRoot/RootVBox/Tabs/ObservePage/ObserveSplit/PresetPanel/PresetMargin/PresetColumn/PresetScroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+script = ExtResource("2_preset")
+
+[node name="ClearReadoutButton" type="Button" parent="LayoutRoot/RootVBox/Tabs/ObservePage/ObserveSplit/PresetPanel/PresetMargin/PresetColumn"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "清空读数"
+
+[node name="ReadoutPanel" type="PanelContainer" parent="LayoutRoot/RootVBox/Tabs/ObservePage/ObserveSplit"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="ReadoutMargin" type="MarginContainer" parent="LayoutRoot/RootVBox/Tabs/ObservePage/ObserveSplit/ReadoutPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 10
+theme_override_constants/margin_top = 10
+theme_override_constants/margin_right = 10
+theme_override_constants/margin_bottom = 10
+
+[node name="ReadoutColumn" type="VBoxContainer" parent="LayoutRoot/RootVBox/Tabs/ObservePage/ObserveSplit/ReadoutPanel/ReadoutMargin"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="ReadoutCaption" type="Label" parent="LayoutRoot/RootVBox/Tabs/ObservePage/ObserveSplit/ReadoutPanel/ReadoutMargin/ReadoutColumn"]
+layout_mode = 2
+text = "观测判定 / 读数"
+
+[node name="Readout" type="RichTextLabel" parent="LayoutRoot/RootVBox/Tabs/ObservePage/ObserveSplit/ReadoutPanel/ReadoutMargin/ReadoutColumn"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+bbcode_enabled = false
+scroll_active = true
+fit_content = false
+selection_enabled = true
+
+[node name="SandboxPage" type="VBoxContainer" parent="LayoutRoot/RootVBox/Tabs"]
+visible = false
+layout_mode = 2
+metadata/_tab_name = "交互沙盒"
+
+[node name="SandboxSplit" type="HSplitContainer" parent="LayoutRoot/RootVBox/Tabs/SandboxPage"]
+layout_mode = 2
+size_flags_vertical = 3
+split_offset = 0
+
+[node name="SandboxControlPanel" type="PanelContainer" parent="LayoutRoot/RootVBox/Tabs/SandboxPage/SandboxSplit"]
+custom_minimum_size = Vector2(360, 0)
+layout_mode = 2
+
+[node name="SandboxControlMargin" type="MarginContainer" parent="LayoutRoot/RootVBox/Tabs/SandboxPage/SandboxSplit/SandboxControlPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 10
+theme_override_constants/margin_top = 10
+theme_override_constants/margin_right = 10
+theme_override_constants/margin_bottom = 10
+
+[node name="SandboxControlColumn" type="VBoxContainer" parent="LayoutRoot/RootVBox/Tabs/SandboxPage/SandboxSplit/SandboxControlPanel/SandboxControlMargin"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="PaletteCaption" type="Label" parent="LayoutRoot/RootVBox/Tabs/SandboxPage/SandboxSplit/SandboxControlPanel/SandboxControlMargin/SandboxControlColumn"]
+layout_mode = 2
+text = "编排命令"
+
+[node name="PaletteGrid" type="GridContainer" parent="LayoutRoot/RootVBox/Tabs/SandboxPage/SandboxSplit/SandboxControlPanel/SandboxControlMargin/SandboxControlColumn"]
+layout_mode = 2
+columns = 2
+
+[node name="CommandLabel" type="Label" parent="LayoutRoot/RootVBox/Tabs/SandboxPage/SandboxSplit/SandboxControlPanel/SandboxControlMargin/SandboxControlColumn/PaletteGrid"]
+layout_mode = 2
+text = "命令"
+
+[node name="CommandOption" type="OptionButton" parent="LayoutRoot/RootVBox/Tabs/SandboxPage/SandboxSplit/SandboxControlPanel/SandboxControlMargin/SandboxControlColumn/PaletteGrid"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="PlayerLabel" type="Label" parent="LayoutRoot/RootVBox/Tabs/SandboxPage/SandboxSplit/SandboxControlPanel/SandboxControlMargin/SandboxControlColumn/PaletteGrid"]
+layout_mode = 2
+text = "目标玩家"
+
+[node name="PlayerOption" type="OptionButton" parent="LayoutRoot/RootVBox/Tabs/SandboxPage/SandboxSplit/SandboxControlPanel/SandboxControlMargin/SandboxControlColumn/PaletteGrid"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="BuffLabel" type="Label" parent="LayoutRoot/RootVBox/Tabs/SandboxPage/SandboxSplit/SandboxControlPanel/SandboxControlMargin/SandboxControlColumn/PaletteGrid"]
+layout_mode = 2
+text = "Buff"
+
+[node name="BuffOption" type="OptionButton" parent="LayoutRoot/RootVBox/Tabs/SandboxPage/SandboxSplit/SandboxControlPanel/SandboxControlMargin/SandboxControlColumn/PaletteGrid"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="ValueLabel" type="Label" parent="LayoutRoot/RootVBox/Tabs/SandboxPage/SandboxSplit/SandboxControlPanel/SandboxControlMargin/SandboxControlColumn/PaletteGrid"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "数值"
+
+[node name="ValueSpin" type="SpinBox" parent="LayoutRoot/RootVBox/Tabs/SandboxPage/SandboxSplit/SandboxControlPanel/SandboxControlMargin/SandboxControlColumn/PaletteGrid"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+min_value = 1.0
+max_value = 99.0
+value = 1.0
+rounded = true
+
+[node name="AddStepButton" type="Button" parent="LayoutRoot/RootVBox/Tabs/SandboxPage/SandboxSplit/SandboxControlPanel/SandboxControlMargin/SandboxControlColumn"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "添加步骤"
+
+[node name="SequenceCaption" type="Label" parent="LayoutRoot/RootVBox/Tabs/SandboxPage/SandboxSplit/SandboxControlPanel/SandboxControlMargin/SandboxControlColumn"]
+layout_mode = 2
+text = "命令序列（选中后可调整）"
+
+[node name="StepList" type="ItemList" parent="LayoutRoot/RootVBox/Tabs/SandboxPage/SandboxSplit/SandboxControlPanel/SandboxControlMargin/SandboxControlColumn"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 120)
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="StepActionRow" type="HBoxContainer" parent="LayoutRoot/RootVBox/Tabs/SandboxPage/SandboxSplit/SandboxControlPanel/SandboxControlMargin/SandboxControlColumn"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="MoveUpButton" type="Button" parent="LayoutRoot/RootVBox/Tabs/SandboxPage/SandboxSplit/SandboxControlPanel/SandboxControlMargin/SandboxControlColumn/StepActionRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "上移"
+
+[node name="MoveDownButton" type="Button" parent="LayoutRoot/RootVBox/Tabs/SandboxPage/SandboxSplit/SandboxControlPanel/SandboxControlMargin/SandboxControlColumn/StepActionRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "下移"
+
+[node name="RemoveStepButton" type="Button" parent="LayoutRoot/RootVBox/Tabs/SandboxPage/SandboxSplit/SandboxControlPanel/SandboxControlMargin/SandboxControlColumn/StepActionRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "删除"
+
+[node name="ClearStepsButton" type="Button" parent="LayoutRoot/RootVBox/Tabs/SandboxPage/SandboxSplit/SandboxControlPanel/SandboxControlMargin/SandboxControlColumn/StepActionRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "清空"
+
+[node name="RunSandboxButton" type="Button" parent="LayoutRoot/RootVBox/Tabs/SandboxPage/SandboxSplit/SandboxControlPanel/SandboxControlMargin/SandboxControlColumn"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "运行编排"
+
+[node name="ResetSandboxButton" type="Button" parent="LayoutRoot/RootVBox/Tabs/SandboxPage/SandboxSplit/SandboxControlPanel/SandboxControlMargin/SandboxControlColumn"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "重置状态"
+
+[node name="SandboxReadoutPanel" type="PanelContainer" parent="LayoutRoot/RootVBox/Tabs/SandboxPage/SandboxSplit"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="SandboxReadoutMargin" type="MarginContainer" parent="LayoutRoot/RootVBox/Tabs/SandboxPage/SandboxSplit/SandboxReadoutPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 10
+theme_override_constants/margin_top = 10
+theme_override_constants/margin_right = 10
+theme_override_constants/margin_bottom = 10
+
+[node name="SandboxReadoutColumn" type="VBoxContainer" parent="LayoutRoot/RootVBox/Tabs/SandboxPage/SandboxSplit/SandboxReadoutPanel/SandboxReadoutMargin"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="SandboxCaption" type="Label" parent="LayoutRoot/RootVBox/Tabs/SandboxPage/SandboxSplit/SandboxReadoutPanel/SandboxReadoutMargin/SandboxReadoutColumn"]
+layout_mode = 2
+text = "修饰效果回读"
+
+[node name="SandboxReadout" type="RichTextLabel" parent="LayoutRoot/RootVBox/Tabs/SandboxPage/SandboxSplit/SandboxReadoutPanel/SandboxReadoutMargin/SandboxReadoutColumn"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+bbcode_enabled = false
+scroll_active = true
+fit_content = false
+selection_enabled = true

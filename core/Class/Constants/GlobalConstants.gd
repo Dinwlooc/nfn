@@ -27,7 +27,7 @@ class DefaultArea:
 	const HAND: StringName = &"hand"
 	## 玩家区
 	const PLAYERS: StringName = &"players"
-	## 守备区
+	## 守区
 	const DEFENCE: StringName = &"defence"
 	## 阶段区
 	const STAGE: StringName = &"stage"

@@ -27,6 +27,7 @@ class Context extends CommandContext:
 	## 链式设置发起玩家
 	func set_source_player(player: Player) -> Context:
 		source_player = player
+		add_source_item(player)
 		return self
 	## 取发起玩家
 	func get_source_player() -> Player:
@@ -143,15 +144,20 @@ static func do_move_out(context: Context, _game_state: GameState) -> void:
 			BehaviorCommand.fail(context, "无效的移出模式")
 			return
 	context.moved_cards = moved
+	for moved_card: Card in context.moved_cards:
+		context.add_source_item(moved_card)
 	if context.moved_cards.is_empty():
 		context.phase = Context.Phase.DONE
 ## 静态移入
-static func do_move_in(context: Context, _game_state: GameState) -> void:
+static func do_move_in(context: Context, game_state: GameState) -> void:
 	if context.is_virtual:
 		return
 	if not context.target_area:
 		context.source_area.cards_add(context.moved_cards)
 		return
+	if context.target_area is AreaDiscard and game_state.buff_manager:
+		for card: Card in context.moved_cards:
+			game_state.buff_manager.reset_host_buffs(card, false)
 	context.target_area.cards_add(context.moved_cards)
 	RuleTrans.send_cards(context.source_area, context.target_area, context.moved_cards)
 	GlobalConsole._print(["CardMoveCommand:卡牌移动完成"])

@@ -24,6 +24,8 @@ const ERR_OTHER: int = 999
 var work_mask: int = 0
 ## 错误码
 var error_code: int = ERR_NONE
+## 递归深度，用于限制修饰器递归处理
+var recursion_depth: int = 0
 
 ## 待发送的命令列表，由修饰器添加，由 CommandModifiers 发送并清空
 var _pending_commands: Array[BehaviorCommand] = []

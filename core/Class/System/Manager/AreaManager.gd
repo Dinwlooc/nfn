@@ -75,7 +75,7 @@ func get_area_names_for_player(player_id: int) -> Array[StringName]:
 ## @delegates @nullable_pure。
 func get_hand_area(player_id: int) -> AreaHand:
 	return get_area(player_id, GlobalConstants.DefaultArea.HAND)
-## 获取守备区域（便捷方法）
+## 获取守区（便捷方法）
 ## @delegates @nullable_pure。
 func get_defense_area(player_id: int) -> AreaDefence:
 	return get_area(player_id, GlobalConstants.DefaultArea.DEFENCE)

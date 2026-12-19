@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="BuffData" load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://core/Class/System/Modifier/BuffData.gd" id="1_data"]
+[ext_resource type="Resource" path="res://resource/default/data/CardModifier/BurnConversionModifier.tres" id="2_conv"]
+[ext_resource type="Script" path="res://core/Class/System/Modifier/Modifier.gd" id="3_mod_base"]
+
+[resource]
+script = ExtResource("1_data")
+buff_name = &"burn"
+tags = Array[StringName]([&"burn"])
+stack_policy = 0
+max_stack = 0
+inborn_stack = 0
+command_modifiers = Array[ExtResource("3_mod_base")]([ExtResource("2_conv")])
+render_values = {
+&"name": &"nfn:buff_burn",
+&"description": &"nfn:buff_burn_DES"
+}

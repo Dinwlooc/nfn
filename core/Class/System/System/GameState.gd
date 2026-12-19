@@ -17,6 +17,8 @@ var _process_active := false
 var stage_manager: StageManager = StageManager.new()
 ## 区域注册表统一管理器
 var area_registry: AreaManager = AreaManager.new()
+## Buff 管理器：唯一持有 Buff 运行时实例
+var buff_manager: BuffManager = BuffManager.new()
 ## 命令上下文堆栈。命令可以在其他命令的执行中途入栈，故尾部仅代表在当前的修饰下，下一轮调用时将被执行的命令。
 var command_context_stack: Array[CommandContext] = []
 ## 公共玩家 id：表示非专有阶段（如主阶段）或公开临时阶段的归属
@@ -75,7 +77,7 @@ func get_user_by_id(user_id: int) -> User:
 ## 获取指定玩家的手牌区域（委托给 area_registry）
 func get_hand_area(player_id: int) -> AreaHand:
 	return area_registry.get_hand_area(player_id)
-## 获取指定玩家的守备区域（委托给 area_registry）
+## 获取指定玩家的守区（委托给 area_registry）
 func get_defense_area(player_id: int) -> AreaDefence:
 	return area_registry.get_defense_area(player_id)
 ## 获取指定玩家的技能区域（委托给 area_registry）

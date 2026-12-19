@@ -15,6 +15,7 @@ class Context extends CommandContext:
 	## 链式设置技能卡
 	func set_skill_card(card: Card) -> Context:
 		skill_card = card
+		add_source_item(skill_card)
 		return self
 	## 链式设置技能作用区域
 	func set_target_area(area: Area) -> Context:
@@ -23,6 +24,8 @@ class Context extends CommandContext:
 	## 链式设置技能目标玩家列表
 	func set_target_players(players: Array[Player]) -> Context:
 		target_players = players
+		for player: Player in target_players:
+			add_source_item(player)
 		return self
 
 	## 技能卡参与修饰

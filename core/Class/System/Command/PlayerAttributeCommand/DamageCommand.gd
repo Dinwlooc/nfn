@@ -1,8 +1,6 @@
 extends PlayerAttributeCommand
 class_name DamageCommand
 
-## 伤害标签位掩码；CUSTOM 需配合自定义标签名使用
-enum DamageTag { CUSTOM = 1 << 0, FIRE = 1 << 1, ICE = 1 << 2, LIGHTNING = 1 << 3, POISON = 1 << 4, BLEED = 1 << 5, HOLY = 1 << 6, SHADOW = 1 << 7 }
 ## 伤害来源机制分类
 enum SourceMechanism { GENERAL = 0, NEGATIVE_STATE = 1, DRAIN = 2, CUSTOM = 3 }
 
@@ -18,10 +16,8 @@ class Context extends PlayerAttributeCommand.Context:
 	var source_player_id: int
 	## 自定义来源名（机制为 CUSTOM 时使用）
 	var source_custom_name: StringName
-	## 伤害标签位掩码
-	var damage_tags_mask: int = 0
-	## 自定义伤害标签名列表
-	var custom_damage_tags: PackedStringArray = PackedStringArray()
+	## 伤害标签列表（独立属性，不扩展位掩码）
+	var damage_tags: Array[StringName] = []
 	## 是否忽略治疗上限
 	var ignore_cap: bool = false
 	## 本次伤害的修饰器集合
@@ -54,43 +50,38 @@ class Context extends PlayerAttributeCommand.Context:
 			is_mental_damage = mental_damage > 0
 		return self
 
-	## 链式追加伤害标签；CUSTOM 需给出非空自定义名
+	## 链式追加伤害标签
 	## @side_effect
-	func add_damage_tag(tag: DamageTag, custom_name: StringName = &"") -> Context:
-		if tag != DamageTag.CUSTOM:
-			damage_tags_mask |= tag
+	func add_damage_tag(tag: StringName) -> Context:
+		if tag.is_empty():
 			return self
-		if custom_name.is_empty():
+		if damage_tags.has(tag):
 			return self
-		var tag_str = String(custom_name)
-		if custom_damage_tags.has(tag_str):
-			return self
-		custom_damage_tags.append(tag_str)
-		damage_tags_mask |= DamageTag.CUSTOM
+		damage_tags.append(tag)
 		return self
 
 	## 链式移除伤害标签
 	## @side_effect
-	func remove_damage_tag(tag: DamageTag, custom_name: StringName = &"") -> Context:
-		if tag != DamageTag.CUSTOM:
-			damage_tags_mask &= ~tag
-			return self
-		if custom_name.is_empty():
-			return self
-		var tag_str = String(custom_name)
-		var idx = custom_damage_tags.find(tag_str)
+	func remove_damage_tag(tag: StringName) -> Context:
+		var idx: int = damage_tags.find(tag)
 		if idx != -1:
-			custom_damage_tags.remove_at(idx)
-			if custom_damage_tags.is_empty():
-				damage_tags_mask &= ~DamageTag.CUSTOM
+			damage_tags.remove_at(idx)
 		return self
 
 	## 清空全部伤害标签
 	## @side_effect
 	func clear_damage_tags() -> Context:
-		damage_tags_mask = 0
-		custom_damage_tags.clear()
+		damage_tags.clear()
 		return self
+
+	## 登记命令动作源实体；若为卡牌则继承其携带的伤害标签
+	## @side_effect
+	func add_source_item(item: Item) -> void:
+		super.add_source_item(item)
+		if not (item is Card):
+			return
+		for tag: StringName in (item as Card).damage_tags:
+			add_damage_tag(tag)
 
 	## 预判生命侧最终值：把目标玩家的受击/受疗修饰器合入后求值
 	## @side_effect
@@ -120,8 +111,6 @@ func _init(
 	mechanism: int = SourceMechanism.GENERAL,
 	source_id: int = 0,
 	source_custom: StringName = &"",
-	damage_tags_mask: int = 0,
-	custom_tags: PackedStringArray = PackedStringArray(),
 	ignore_cap: bool = false,
 	allow_negative_health: bool = false,
 	allow_negative_mental: bool = false,
@@ -136,8 +125,6 @@ func _init(
 	context_overriding.source_mechanism = mechanism
 	context_overriding.source_player_id = source_id
 	context_overriding.source_custom_name = source_custom
-	context_overriding.damage_tags_mask = damage_tags_mask
-	context_overriding.custom_damage_tags = custom_tags
 	context_overriding.ignore_cap = ignore_cap
 	context_overriding.allow_negative_health_result = allow_negative_health
 	context_overriding.allow_negative_mental_result = allow_negative_mental
@@ -157,6 +144,27 @@ func _init(
 ## @override @hook
 func get_update_event_type() -> RenderRequest.ItemSet.EventType:
 	return RenderRequest.ItemSet.EventType.ATTACK
+
+## 给本次伤害追加标签
+## @side_effect
+func add_damage_tag(tag: StringName) -> DamageCommand:
+	var ctx: Context = _context as Context
+	if ctx:
+		ctx.add_damage_tag(tag)
+	return self
+
+## 发送玩家增量更新时把伤害标签写入自定义渲染参数
+## @override @side_effect
+func _send_update(_game_state: GameState, ctx: PlayerAttributeCommand.Context) -> void:
+	if not ctx.target_player:
+		return
+	var damage_ctx: Context = ctx as Context
+	if not damage_ctx:
+		return
+	var custom_params: Dictionary[StringName, Variant] = {}
+	if not damage_ctx.damage_tags.is_empty():
+		custom_params[&"damage_tags"] = damage_ctx.damage_tags
+	RuleTrans.send_player_delta_updates([damage_ctx.target_player], get_update_event_type(), RenderRequest.PUBLIC_AREA_PLAYER_ID, custom_params)
 
 ## 静态准备：预计算最终伤害/治疗值并缓存
 static func do_prepare(context: Context, _game_state: GameState) -> void:

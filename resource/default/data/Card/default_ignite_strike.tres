@@ -1,0 +1,30 @@
+[gd_resource type="Resource" script_class="CardData" load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://core/Class/System/Modifier/Modifier.gd" id="1_modifier"]
+[ext_resource type="Script" path="res://core/Class/System/Item/AttributeData.gd" id="1_attr"]
+[ext_resource type="Script" path="res://core/Class/Transport/TransPack/ItemPack/HandCardPack.gd" id="3_pack"]
+[ext_resource type="Script" path="res://resource/default/data/CardModifier/BasicAttackModifier.gd" id="3_basic"]
+[ext_resource type="Resource" path="res://resource/default/data/CardModifier/BurnStrikeModifier.tres" id="3_burn"]
+[ext_resource type="Script" path="res://core/Class/System/Item/CardData.gd" id="4_card"]
+
+[sub_resource type="Resource" id="Resource_power"]
+script = ExtResource("1_attr")
+attribute = &"power"
+value = 2.0
+
+[sub_resource type="Resource" id="Resource_cost"]
+script = ExtResource("1_attr")
+attribute = &"cost"
+value = 0.0
+
+[sub_resource type="Resource" id="Resource_basic"]
+script = ExtResource("3_basic")
+metadata/_custom_type_script = "res://core/Class/System/Modifier/Modifier.gd"
+
+[resource]
+script = ExtResource("4_card")
+name = &"nfn:burn_ignite"
+type = &"attack"
+attribute_defaults = Array[ExtResource("1_attr")]([SubResource("Resource_power"), SubResource("Resource_cost")])
+modifiers = Array[ExtResource("1_modifier")]([SubResource("Resource_basic"), ExtResource("3_burn")])
+pack_class = ExtResource("3_pack")

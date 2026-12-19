@@ -15,7 +15,7 @@ const ArrowEvaluator = preload("ArrowEvaluator.gd")
 const HAND_AREA_NAME: StringName = RenderArea.DefaultArea.HAND
 ## 玩家区名称
 const PLAYERS_AREA_NAME: StringName = RenderArea.DefaultArea.PLAYERS
-## 守备区名称
+## 守区名称
 const DEFENCE_AREA_NAME: StringName = RenderArea.DefaultArea.DEFENCE
 ## 曲线细分精度
 const CURVE_TESSELLATE_PRECISION: int = 5

@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="BuffData" load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://core/Class/System/Modifier/BuffData.gd" id="1_data"]
+[ext_resource type="Resource" path="res://resource/default/data/CardModifier/IgniteDamageModifier.tres" id="2_ignite"]
+[ext_resource type="Script" path="res://core/Class/System/Modifier/Modifier.gd" id="3_mod_base"]
+
+[resource]
+script = ExtResource("1_data")
+buff_name = &"ignite"
+tags = Array[StringName]([&"ignite"])
+stack_policy = 2
+max_stack = 1
+inborn_stack = 0
+command_modifiers = Array[ExtResource("3_mod_base")]([ExtResource("2_ignite")])
+render_values = {
+&"name": &"nfn:buff_ignite",
+&"description": &"nfn:buff_ignite_DES"
+}

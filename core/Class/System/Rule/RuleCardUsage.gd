@@ -104,7 +104,7 @@ static func can_use_card_in_main(
 						return res
 	return UsageResult.new(true)
 
-## 守备阶段可用性校验（额外校验守区目标）
+## 守区攻防阶段可用性校验（额外校验守区目标）
 static func can_use_card_in_defense(
 	card: Card,
 	source_player: Player,

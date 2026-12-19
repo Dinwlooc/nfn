@@ -8,7 +8,7 @@ class Context extends CardMoveCommand.Context:
 	enum TargetAreaType { CENTER, PLAYER_DEF }
 	## 目标玩家 id
 	var target_player_id: int = 0
-	## 目标区域类型（中央区或玩家守备区）
+	## 目标区域类型（中央区或玩家守区）
 	var target_area_type: TargetAreaType = TargetAreaType.PLAYER_DEF
 	## 要打出的卡牌 id 列表
 	var card_ids: PackedInt32Array = PackedInt32Array()
@@ -49,7 +49,7 @@ static func init(context: Context, game_state: GameState) -> void:
 			context.target_area = center_area
 		Context.TargetAreaType.PLAYER_DEF:
 			var def_area: AreaDefence = game_state.get_defense_area(context.target_player_id)
-			if BehaviorCommand.fail_if_null(def_area, context, "无法获取目标玩家守备区域"): return
+			if BehaviorCommand.fail_if_null(def_area, context, "无法获取目标玩家守区"): return
 			context.target_area = def_area
 		_:
 			BehaviorCommand.fail(context, "无效的目标区域类型")

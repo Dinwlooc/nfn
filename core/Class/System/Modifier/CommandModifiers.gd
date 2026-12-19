@@ -1,52 +1,83 @@
-## 管理命令修饰器脚本的动态容器，支持添加/移除/重置，并缓存每轮修饰结果
+## 管理命令修饰器的类型化槽位容器，支持共享挂载、按槽卸载与逐轮处理
 extends RefCounted
 class_name CommandModifiers
 
-## 已挂载的命令修饰器
-var _modifiers: Array[Modifier] = []
-## 缓存的修饰结果对应的动作序数（-1 表示无缓存）
-var _cached_sequence: int = -1
-## 每个修饰器上一轮的输出上下文
-var _cached_results: Array[ModifierContext] = []
+## 修饰器槽位：记录修饰器实例、共享引用计数与可共享标记
+class ModifierSlot extends RefCounted:
+	## 修饰器实例
+	var modifier: Modifier
+	## 共享引用计数
+	var ref_count: int = 0
+	## 是否允许被共享挂载命中
+	var shareable: bool = true
 
-## 添加一个命令修饰器（去重）
+## 已挂载的修饰器槽位列表
+var _slots: Array[ModifierSlot] = []
+
+## 挂载修饰器；可共享且已有同资源槽时累加引用计数，否则新建槽追加到末尾
+## @side_effect
+func mount(modifier: Modifier, shareable: bool = true) -> ModifierSlot:
+	if modifier == null:
+		return null
+	for slot: ModifierSlot in _slots:
+		if shareable and slot.shareable and slot.modifier == modifier:
+			slot.ref_count += 1
+			return slot
+	var new_slot: ModifierSlot = ModifierSlot.new()
+	new_slot.modifier = modifier
+	new_slot.ref_count = 1
+	new_slot.shareable = shareable
+	_slots.append(new_slot)
+	return new_slot
+
+## 卸载槽位；引用计数归零时从槽位列表移除
+## @side_effect
+func unmount(slot: ModifierSlot) -> void:
+	if slot == null:
+		return
+	if not _slots.has(slot):
+		return
+	slot.ref_count -= 1
+	if slot.ref_count <= 0:
+		_slots.erase(slot)
+
+## 添加一个命令修饰器（共享挂载兼容入口）
 ## @side_effect
 func add_modifier(modifier: Modifier) -> void:
-	if modifier not in _modifiers:
-		_modifiers.append(modifier)
+	mount(modifier, true)
 
-## 移除一个命令修饰器
+## 移除首个同资源槽位一次（兼容入口）
 ## @side_effect
 func remove_modifier(modifier: Modifier) -> void:
-	_modifiers.erase(modifier)
+	if modifier == null:
+		return
+	for slot: ModifierSlot in _slots:
+		if slot.modifier == modifier:
+			unmount(slot)
+			return
 
-## 取全部命令修饰器
+## 取当前全部命令修饰器，按槽位顺序返回
 func get_modifiers() -> Array[Modifier]:
-	return _modifiers
+	var modifiers: Array[Modifier] = []
+	for slot: ModifierSlot in _slots:
+		modifiers.append(slot.modifier)
+	return modifiers
 
-## 清空修饰器与缓存
+## 清空全部槽位
 ## @side_effect
 func reset() -> void:
-	_modifiers.clear()
-	_cached_sequence = -1
-	_cached_results.clear()
+	_slots.clear()
 
 ## 处理修饰器，传入上下文、游戏状态、命令总线、创建者和当前动作序数
 ## @side_effect
-func process_modifiers(context: CommandContext, state: GameState, command_bus: CommandBus, creator: Item, sequence: int) -> void:
-	if _modifiers.is_empty():
+func process_modifiers(context: CommandContext, state: GameState, command_bus: CommandBus, creator: Item, _sequence: int) -> void:
+	if _slots.is_empty():
 		return
-	if sequence != _cached_sequence:
-		_cached_sequence = sequence
-		_cached_results.clear()
-		_cached_results.resize(_modifiers.size())
-		for i in _cached_results.size():
-			_cached_results[i] = ModifierContext.new()
-	for i in _modifiers.size():
-		var input_ctx := ModifierContext.new()
-		var result: ModifierContext = _modifiers[i].process(context, state, input_ctx, creator)
-		_cached_results[i] = result
-		# 发送待处理命令并清空
-		var cmds:Array[BehaviorCommand] = result.take_commands()
-		for cmd in cmds:
+	for slot: ModifierSlot in _slots.duplicate():
+		var input_ctx: ModifierContext = ModifierContext.new()
+		var result: ModifierContext = slot.modifier.process(context, state, input_ctx, creator)
+		if result == null:
+			continue
+		var commands: Array[BehaviorCommand] = result.take_commands()
+		for cmd: BehaviorCommand in commands:
 			command_bus.queue_behavior(cmd)

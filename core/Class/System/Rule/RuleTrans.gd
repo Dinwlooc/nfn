@@ -212,32 +212,13 @@ static func _distribute_item_request(
 		_:
 			push_error("RuleTrans: unknown visibility combination")
 
-## 发送 BuffModifiers 更新（自动根据所有者类型选择卡牌或玩家）
-static func send_buff_modifiers_update(
-	game_state: GameState,
-	buff_modifiers: BuffModifiers,
-	event_type: RenderRequest.ItemSet.EventType = RenderRequest.ItemSet.EventType.UPDATE,
-	custom_params: Dictionary[StringName, Variant] = {}
-) -> void:
-	if buff_modifiers.owner_type == &"card":
-		var card: Card = game_state.cardsmanager.get_card_by_id(buff_modifiers.owner_id)
-		if not card:
-			push_error("RuleTrans.send_buff_modifiers_update: 未找到卡牌 id ", buff_modifiers.owner_id)
-			return
-		var target_area: Area = game_state.area_registry.get_area(card.area_player_id, card.area_name)
-		if not target_area:
-			push_error("RuleTrans.send_buff_modifiers_update: 无法定位卡牌所在区域")
-			return
-		send_cards(null, target_area, [card], event_type, custom_params)
+## 发送宿主 Buff 从属更新（节点1固定发送入口，节点2接入 BuffUpdate 请求）
+static func send_buff_update(game_state: GameState, host_item: Item) -> void:
+	if not game_state or not host_item or not game_state.buff_manager:
 		return
-	if buff_modifiers.owner_type == &"player":
-		var player: Player = game_state.player_manager.get_player_by_id(buff_modifiers.owner_id)
-		if not player:
-			push_error("RuleTrans.send_buff_modifiers_update: 未找到玩家 id ", buff_modifiers.owner_id)
-			return
-		send_player_delta_updates([player], event_type, RenderRequest.PUBLIC_AREA_PLAYER_ID, custom_params)
+	var packs: Array[BuffPack] = game_state.buff_manager.build_buff_packs(host_item)
+	if packs.is_empty():
 		return
-	push_error("RuleTrans.send_buff_modifiers_update: 未知的所有者类型 ", buff_modifiers.owner_type)
 
 ## 发送阶段集合请求（对指定嵌套位点上的一个阶段发送增量包）
 ## @atomic

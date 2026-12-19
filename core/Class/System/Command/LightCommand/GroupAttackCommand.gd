@@ -27,12 +27,18 @@ class Context extends CommandContext:
 		source_card = card
 		target_players = targets
 		response_cards = responses
+		add_source_item(source_card)
+		for target: Player in target_players:
+			add_source_item(target)
+		for response: Card in response_cards.values():
+			add_source_item(response)
 		return self
 
 	## 链式登记单个目标的响应牌
 	func set_response_card(player_id_overriding: int, card: Card) -> Context:
 		if card:
 			response_cards[player_id_overriding] = card
+			add_source_item(card)
 		return self
 
 	## 取目标玩家的响应牌；未响应返回 null
@@ -203,10 +209,13 @@ func schedule_damages(context_overriding: Context) -> void:
 		var mental_damage: int = context_overriding.cached_mental_damages[index]
 		if health_damage == 0 and mental_damage == 0:
 			continue
-		append_companion_command(DamageCommand.new(
+		var damage_cmd: DamageCommand = DamageCommand.new(
 			target,
 			health_damage,
 			mental_damage,
 			DamageCommand.SourceMechanism.GENERAL,
 			context_overriding.player_id
-		))
+		)
+		for source_item: Item in context_overriding.get_source_items():
+			damage_cmd.add_source_item(source_item)
+		append_companion_command(damage_cmd)

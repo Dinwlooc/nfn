@@ -28,6 +28,8 @@ class Context extends CommandContext:
 	var duel_diff: int = 0
 	## 本次结算的结果记录（含目标与最终伤害）
 	var settle_result: RuleSettle.Result = null
+	## 本次结算伤害附加的标签
+	var damage_tags: Array[StringName] = []
 
 	## 取结算牌
 	func get_settle_card() -> Card:
@@ -36,6 +38,16 @@ class Context extends CommandContext:
 	## 取对抗牌
 	func get_oppose_card() -> Card:
 		return oppose_card
+
+	## 链式追加本次结算伤害标签
+	## @side_effect
+	func add_damage_tag(tag: StringName) -> Context:
+		if tag.is_empty():
+			return self
+		if damage_tags.has(tag):
+			return self
+		damage_tags.append(tag)
+		return self
 
 	## 设置守区（仅预备阶段可设）
 	func set_defensive_area(area: AreaDefence) -> Context:
@@ -51,6 +63,7 @@ class Context extends CommandContext:
 			push_error("只能在预备阶段设置攻击者")
 			return self
 		attacker = player
+		add_source_item(attacker)
 		return self
 
 	## 重设结算牌（仅预备/攻击判断阶段可改）
@@ -231,6 +244,9 @@ static func do_prepare(context: Context, _game_state: GameState) -> void:
 	if context.defensive_area.get_second_card() and context.defensive_area.get_second_card().player != context.settle_card.player:
 		context.oppose_card = context.defensive_area.get_second_card()
 	context.is_unilateral = (context.oppose_card == null)
+	context.add_source_item(context.settle_card)
+	context.add_source_item(context.oppose_card)
+	context.add_source_item(context.defensive_area.get_player())
 
 ## 静态攻击判断阶段：计算初始结算信息，需要时返回拼点命令
 ## @atomic
@@ -280,6 +296,10 @@ static func do_damage(context: Context, _game_state: GameState) -> Array[Behavio
 		DamageCommand.SourceMechanism.GENERAL,
 		context.settle_card.get_owner_id()
 	)
+	for source_item: Item in context.get_source_items():
+		damage_cmd.add_source_item(source_item)
+	for tag: StringName in context.damage_tags:
+		damage_cmd.add_damage_tag(tag)
 	commands.append(damage_cmd)
 	return commands
 

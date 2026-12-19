@@ -23,6 +23,8 @@ var area_player_id: int
 var player: Player
 ## 花色（仅运行时分配，不由数据蓝图管理）
 var suit: int = 0
+## 本牌参与后续伤害命令时附加的标签（如点燃遗留的高温）
+var damage_tags: Array[StringName] = []
 ## 构造函数，接收 CardData 蓝图
 func _init(card_data: CardData = CardData.new()) -> void:
 	super._init(card_data)
@@ -39,6 +41,23 @@ func set_player(p_player: Player) -> Card:
 func clear_player() -> Card:
 	player = Player.PUBLIC_PLAYER
 	return self
+## 追加本牌的伤害标签
+## @side_effect
+func add_damage_tag(tag: StringName) -> void:
+	if tag.is_empty():
+		return
+	if damage_tags.has(tag):
+		return
+	damage_tags.append(tag)
+## 清空本牌的伤害标签
+## @side_effect
+func clear_damage_tags() -> void:
+	damage_tags.clear()
+## 重置物品时同时清空本牌伤害标签
+## @override
+func reset_item() -> void:
+	super.reset_item()
+	clear_damage_tags()
 ## 获取卡牌名称（从蓝图读取，运行时不可变）
 func get_name() -> StringName:
 	return data.name
@@ -107,7 +126,7 @@ func set_area(area: Area) -> void:
 func clear_area_cache() -> void:
 	area_name = &""
 	area_player_id = 0
-## 供 CardsManager 在分配 ID 后调用，设置 BuffModifiers 所有者
+## 供 CardsManager 在分配 ID 后调用，设置物品 ID
 ## @delegates
 func set_card_id(new_id: int) -> void:
 	set_id(new_id)

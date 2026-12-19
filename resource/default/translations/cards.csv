@@ -57,3 +57,9 @@ nfn:stage_DefenseBattle,守区攻防,Defense Zone
 nfn:stage_GroupAttack,群体攻击,Group Attack
 nfn:stage_Dying,濒死,Dying
 nfn:stage_End,结束,End
+nfn:buff_burn,燃烧,burn
+nfn:buff_burn_DES,每 5 层使下一张抽取牌被点燃,Every 5 stacks ignites the next drawn card
+nfn:buff_ignite,点燃,ignite
+nfn:buff_ignite_DES,打出时受 2 点无源生命伤害并解除,On play take 2 source-less health damage and remove
+nfn:tag_high_temp,高温,high temperature
+nfn:tag_no_source,无来源,no source

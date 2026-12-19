@@ -13,6 +13,8 @@ enum Timing {
 	DISCARD,
 	PLAY,
 	SKILL_PHASE,
+	DRAW,
+	SETTLE_DAMAGE,
 }
 
 ## 统一检查方法
@@ -36,6 +38,10 @@ static func check(ctx: CommandContext, creator: Item, timing: Timing) -> bool:
 			return is_play(ctx, creator)
 		Timing.SKILL_PHASE:
 			return is_skill_phase(ctx, creator)
+		Timing.DRAW:
+			return is_draw(ctx, creator)
+		Timing.SETTLE_DAMAGE:
+			return is_settle_damage(ctx, creator)
 		_:
 			return false
 
@@ -105,7 +111,7 @@ static func is_discard(ctx: CommandContext, creator: Item) -> bool:
 	if not (ctx is DiscardCardsCommand.Context):
 		return false
 	var dctx: DiscardCardsCommand.Context = ctx as DiscardCardsCommand.Context
-	if dctx.phase < CardMoveCommand.Context.Phase.MOVE_IN:
+	if dctx.phase != CardMoveCommand.Context.Phase.MOVE_IN:
 		return false
 	if not dctx.get_moved_cards().has(creator):
 		return false
@@ -117,7 +123,7 @@ static func is_play(ctx: CommandContext, creator: Item) -> bool:
 	if not (ctx is PlayCardsCommand.Context):
 		return false
 	var pctx: PlayCardsCommand.Context = ctx as PlayCardsCommand.Context
-	if pctx.phase < CardMoveCommand.Context.Phase.MOVE_IN:
+	if pctx.phase != CardMoveCommand.Context.Phase.MOVE_IN:
 		return false
 	if not pctx.get_moved_cards().has(creator):
 		return false
@@ -132,3 +138,23 @@ static func is_skill_phase(ctx: CommandContext, creator: Item) -> bool:
 	if sctx.phase != SkillCommand.Context.Phase.SKILL:
 		return false
 	return sctx.skill_card == creator
+
+## 是否为该玩家发起并已完成移出的抽牌命令（MOVE_IN 单阶段）
+## @pure
+static func is_draw(ctx: CommandContext, creator: Item) -> bool:
+	if not (ctx is DrawCardsCommand.Context):
+		return false
+	var dctx: DrawCardsCommand.Context = ctx as DrawCardsCommand.Context
+	if dctx.phase != CardMoveCommand.Context.Phase.MOVE_IN:
+		return false
+	return dctx.get_source_player() == creator
+
+## 是否为该牌的结算伤害阶段（DAMAGE 单阶段）
+## @pure
+static func is_settle_damage(ctx: CommandContext, creator: Item) -> bool:
+	if not (ctx is SettleCommand.Context):
+		return false
+	var sctx: SettleCommand.Context = ctx as SettleCommand.Context
+	if sctx.phase != SettleCommand.Context.Phase.DAMAGE:
+		return false
+	return sctx.get_settle_card() == creator

@@ -1,0 +1,9 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://resource/default/data/CardModifier/BurnStrikeModifier.gd" id="1_mod"]
+
+[resource]
+script = ExtResource("1_mod")
+burn_key = &"burn"
+burn_stacks = 7
+high_temp_tag = &"high_temp"
