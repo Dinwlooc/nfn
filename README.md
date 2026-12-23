@@ -21,8 +21,10 @@
 1. 安装 [Godot 4.x](https://godotengine.org/download/)。
 2. 克隆本仓库到本地。
 3. 使用 Godot 打开项目目录并运行。
-## 贡献指南
-欢迎提交 Issue 和 Pull Request。请遵循项目现有代码风格，并确保新增功能通过基本测试。
+## 贡献与交流
+本项目当前暂不建议参与开发：路线图实际存在但尚未收敛，开发过程与代码规范本身处于不稳定的实验性阶段。项目基本保证每次提交后的程序可经对应的 Godot 环境运行，但不保证架构与文档稳定。仍欢迎感兴趣者提出 Issue 与交流学习，暂不建议提交 Pull Request。
+参与与交流说明见 [CONTRIBUTING.md](CONTRIBUTING.md)，求助与支持见 [SUPPORT.md](SUPPORT.md)，行为准则见 [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)，安全报告见 [SECURITY.md](SECURITY.md)。
+
 ## 许可证
 本项目遵循 MIT License，请参阅 `LICENSE` 文件获取详细信息。
 ---
