@@ -1,0 +1,53 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://resource/default/assets/Buff/ignite_face.gd" id="1_ignite"]
+
+[node name="IgniteFace" type="Control"]
+layout_mode = 3
+anchors_preset = 0
+offset_right = 145.0
+offset_bottom = 220.0
+mouse_filter = 2
+script = ExtResource("1_ignite")
+
+[node name="OuterFlames" type="CPUParticles2D" parent="."]
+position = Vector2(72.5, 110)
+amount = 28
+lifetime = 0.55
+local_coords = false
+preprocess = 0.2
+emission_shape = 5
+spread = 38.0
+gravity = Vector2(0, -140)
+initial_velocity_min = 18.0
+initial_velocity_max = 52.0
+scale_amount_min = 0.42
+scale_amount_max = 0.78
+
+[node name="CoreFlames" type="CPUParticles2D" parent="."]
+position = Vector2(72.5, 110)
+amount = 14
+lifetime = 0.34
+local_coords = false
+preprocess = 0.12
+emission_shape = 5
+spread = 28.0
+gravity = Vector2(0, -110)
+initial_velocity_min = 10.0
+initial_velocity_max = 32.0
+scale_amount_min = 0.28
+scale_amount_max = 0.52
+
+[node name="Embers" type="CPUParticles2D" parent="."]
+position = Vector2(72.5, 110)
+amount = 14
+lifetime = 0.85
+local_coords = false
+preprocess = 0.2
+emission_shape = 5
+spread = 65.0
+gravity = Vector2(0, -78)
+initial_velocity_min = 28.0
+initial_velocity_max = 88.0
+scale_amount_min = 0.35
+scale_amount_max = 0.85

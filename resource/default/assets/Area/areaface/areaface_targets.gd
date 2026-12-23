@@ -33,14 +33,26 @@ func _ready() -> void:
 	_hand_selected_callback = _on_hand_selected
 
 #==hooks==
-## 渲染更新：按目标区域尺寸重算卡牌排列坐标。
+## 渲染更新：按目标区域尺寸与首个非本地玩家卡尺寸重算排列坐标。
 ## @override
 func render_update(render_event: RenderEvent = RenderEvent.NULL_EVENT) -> void:
 	if not area or area.items_pool.is_empty():
 		return
-	var item_size: Vector2 = area.items_pool[0].get_item_size()
-	var virtual_pos: Vector2 = area_target_position - item_size / 2.0
-	target_position = UIAnimationUtils.generate_coordinates(virtual_pos, area_target_size, area.items_pool.size() - 1)
+	var reference_size: Vector2 = Vector2.ZERO
+	var target_count: int = 0
+	var local_peer_id: int = multiplayer.get_unique_id()
+	for player: RenderItem in area.items_pool:
+		if player and player.data and player.data.peer_id == local_peer_id:
+			continue
+		if reference_size == Vector2.ZERO and player:
+			reference_size = player.get_item_size()
+		target_count += 1
+	if target_count == 0:
+		target_position = PackedVector2Array()
+		tween_update(render_event)
+		return
+	var virtual_pos: Vector2 = area_target_position - reference_size / 2.0
+	target_position = UIAnimationUtils.generate_coordinates(virtual_pos, area_target_size, target_count)
 	tween_update(render_event)
 ## 补间更新：提交角色卡排布。
 ## @override

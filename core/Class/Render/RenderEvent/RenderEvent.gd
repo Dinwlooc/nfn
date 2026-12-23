@@ -23,6 +23,8 @@ class DefaultType:
 	const SELECT = &"select"
 	## 受击
 	const DAMAGED = &"damaged"
+	## 战意等级提升
+	const MORALE_LEVEL_UP = &"morale_level_up"
 	## 交换卡牌
 	const SWAP_CARD = &"swap_card"
 	## 卡牌添加

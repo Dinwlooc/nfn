@@ -66,6 +66,23 @@ func _init(new_player_id:int = RenderContext.PUBLIC_PLAYER_ID) -> void:
 func process_request(request: RenderRequest) -> void:
 	if request is RenderRequest.ItemSet:
 		_process_item_set(request as RenderRequest.ItemSet)
+	if request is RenderRequest.BuffUpdate:
+		_process_buff_update(request as RenderRequest.BuffUpdate)
+
+## 处理 Buff 从属更新请求：按宿主身份定位渲染项并写入其 Buff 展示数据
+func _process_buff_update(buff_update: RenderRequest.BuffUpdate) -> void:
+	if not render_context or buff_update.buff_packs.is_empty():
+		return
+	var host_pack: BuffPack = buff_update.buff_packs[0]
+	var render_item: RenderItem = render_context.get_render_item_by_id(host_pack.host_item_type, host_pack.host_item_id)
+	if not render_item:
+		if buff_update.event_type == RenderRequest.BuffUpdate.EventType.CLEAR:
+			return
+		if buff_update.target_area == RenderArea.DefaultArea.HAND:
+			return
+		push_warning("RenderArea: buff host not found: " + str(host_pack.host_item_type) + ":" + str(host_pack.host_item_id))
+		return
+	render_item.apply_buff_update(buff_update.event_type, buff_update.buff_packs)
 
 ## 拖拽开始：把拖拽态写入状态管理器
 func on_drag(item:RenderItem) -> void:

@@ -96,7 +96,7 @@ static func compute_preview_params(cards: Array[RenderItem], local_player_id: in
 static func do_card_layout(
 	master_tween: Tween,
 	cards: Array[RenderItem],
-	target_local_positions: Array[Vector2],
+	target_local_positions: PackedVector2Array,
 	total_scale_factor: float,
 	preview: PreviewParams
 ) -> void:

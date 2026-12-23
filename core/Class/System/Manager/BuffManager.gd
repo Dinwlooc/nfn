@@ -155,13 +155,14 @@ func build_buff_packs(host_item: Item) -> Array[BuffPack]:
 	var packs: Array[BuffPack] = []
 	if not host_item:
 		return packs
+	var host_type: StringName = host_item.data.pack_class.get_class_name_static()
 	for buff: Buff in get_buffs(host_item):
 		if not buff.data:
 			continue
 		var pack: BuffPack = BuffPack.new()
 		pack.buff = buff.data.buff_name
 		pack.stack_count = buff.stack_count
-		pack.host_item_type = host_item.get_item_type()
+		pack.host_item_type = host_type
 		pack.host_item_id = host_item.get_id()
 		var render_values: Dictionary[StringName, Variant] = {}
 		for key: StringName in buff.data.render_values:

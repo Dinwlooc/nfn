@@ -303,3 +303,55 @@ class StageSet extends RenderRequest:
 	## @pure
 	static func temp_index_from_site(site: int) -> int:
 		return site - 1
+
+# ========== BuffUpdate ==========
+## Buff 从属更新请求：携带某宿主物品当前 Buff 展示数据的变化
+class BuffUpdate extends RenderRequest:
+	## Buff 更新事件类型
+	enum EventType {
+		ADD, UPDATE, REMOVE, CLEAR
+	}
+	## 事件类型
+	var event_type: EventType = EventType.UPDATE
+	## 随请求下发的 Buff 数据包
+	var buff_packs: Array[BuffPack] = []
+
+	## 构造：绑定目标区域、事件与数据包
+	func _init(
+		target_area_name: StringName = &"",
+		event_type_val: EventType = EventType.UPDATE,
+		packs: Array[BuffPack] = [],
+		area_player_id: int = PUBLIC_AREA_PLAYER_ID,
+	) -> void:
+		target_area = target_area_name
+		event_type = event_type_val
+		buff_packs = packs
+		target_area_player_id = area_player_id
+
+	## 序列化：先写基类字段，再写事件类型与 Buff 数据包数组
+	## @override @side_effect
+	func serialize_to_buffer(buffer: StreamPeerBuffer) -> void:
+		super.serialize_to_buffer(buffer)
+		SerializationUtil.write(buffer, event_type)
+		SerializationUtil.write(buffer, buff_packs.size())
+		for pack: BuffPack in buff_packs:
+			pack.serialize_to_buffer(buffer)
+
+	## 反序列化：读回事件类型与 Buff 数据包数组
+	## @override
+	static func deserialize_from_buffer(buffer: StreamPeerBuffer, pack_overriding: TransPack = BuffUpdate.new()) -> RenderRequest:
+		super.deserialize_from_buffer(buffer, pack_overriding)
+		var buff_update := pack_overriding as BuffUpdate
+		if buff_update:
+			buff_update.event_type = SerializationUtil.read(buffer, TYPE_INT)
+			var count: int = SerializationUtil.read(buffer, TYPE_INT)
+			var packs: Array[BuffPack] = []
+			for i: int in range(count):
+				packs.append(BuffPack.deserialize_from_buffer(buffer))
+			buff_update.buff_packs = packs
+		return pack_overriding
+
+	## 包类名标识
+	## @override
+	static func get_class_name_static() -> StringName:
+		return &"BuffUpdate"

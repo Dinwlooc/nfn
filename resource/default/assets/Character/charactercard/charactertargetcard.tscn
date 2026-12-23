@@ -8,6 +8,7 @@
 [ext_resource type="PackedScene" uid="uid://2reoptdkag2j" path="res://resource/default/assets/Area/areaface/areaface_target_hand.tscn" id="4_iwfka"]
 [ext_resource type="Texture2D" uid="uid://caivq3rbvlms4" path="res://resource/default/assets/Character/character_selected_icon.png" id="5_ct3wd"]
 [ext_resource type="PackedScene" uid="uid://bkn7ygmsj3u6" path="res://resource/default/assets/Area/areaface/PlayerStatus/panel_background.tscn" id="6_chrome"]
+[ext_resource type="Script" path="res://core/Class/Face/RenderFace/BuffBar.gd" id="7_buffbar"]
 
 [node name="CharacterTargetCard" type="Control" unique_id=1319322203]
 custom_minimum_size = Vector2(236, 236)
@@ -15,7 +16,6 @@ layout_mode = 3
 anchors_preset = 0
 offset_right = 238.0
 offset_bottom = 236.0
-rotation = -6.28319
 pivot_offset = Vector2(118, 118)
 mouse_filter = 2
 script = ExtResource("1_1lsym")
@@ -117,3 +117,19 @@ theme = ExtResource("4_gn4qo")
 toggle_mode = true
 action_mode = 0
 flat = true
+
+[node name="BuffBarAnchor" type="Control" parent="Button" unique_id=2071484443]
+layout_mode = 0
+offset_left = 13.0
+offset_top = 173.0
+offset_right = 83.0
+offset_bottom = 207.0
+mouse_filter = 2
+
+[node name="BuffBar" type="Control" parent="Button/BuffBarAnchor" unique_id=2071484442]
+anchors_preset = 0
+offset_right = 70.0
+offset_bottom = 34.0
+mouse_filter = 1
+script = ExtResource("7_buffbar")
+icon_size = 16.0

@@ -6,7 +6,8 @@ static var render_request_classes: Array[Script] = [
 	RenderRequest.ItemSet,
 	RenderRequest.ItemCountSet,
 	RenderRequest.SettleSet,
-	RenderRequest.StageSet
+	RenderRequest.StageSet,
+	RenderRequest.BuffUpdate
 ]
 ## 构建注册表（类 -> 索引）
 static var _registry: Dictionary = build_registry(render_request_classes)

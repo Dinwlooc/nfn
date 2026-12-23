@@ -56,6 +56,8 @@ const PARALLAX_PULL_POWER: float = 2.5
 const PARALLAX_DEADZONE: float = 0.08
 ## 跟随平滑（每秒衰减率）
 const PARALLAX_FOLLOW: float = 10.0
+## 卡牌位置跟随速率（每秒衰减率，帧率无关）
+const CARD_FOLLOW_RATE: float = 5.0
 
 #==enums==
 ## 展示模式：自动/手动
@@ -79,11 +81,12 @@ func _ready() -> void:
 	area_target_size = original_size
 	_update_total_scale_factor()
 
-## 每帧：驱动预览延迟计时，并在预览模式下更新浮动画。
+## 每帧：驱动预览延迟计时，并在补间未运行时于预览模式下更新浮动画。
 ## @override
 func _process(delta: float) -> void:
 	_preview_manager.update(delta)
-	if _preview_manager.preview_mode and area and not area.items_pool.is_empty():
+	var layout_running: bool = layout_tween != null and layout_tween.is_valid() and layout_tween.is_running()
+	if _preview_manager.preview_mode and not layout_running and area and not area.items_pool.is_empty():
 		_update_floating()
 	_update_card_positions(delta)
 
@@ -110,6 +113,7 @@ func _update_card_positions(delta: float) -> void:
 	var cards: Array[RenderItem] = area.items_pool
 	var pool_size: int = cards.size()
 	var scale_target: Vector2 = Vector2(total_scale_factor, total_scale_factor)
+	var follow_weight: float = 1.0 - exp(-CARD_FOLLOW_RATE * delta)
 	for i in pool_size:
 		var card: RenderItem = cards[i]
 		if card == null or card.dragged or i >= target_position.size():
@@ -117,7 +121,7 @@ func _update_card_positions(delta: float) -> void:
 		if _preview_manager.preview_mode and i >= pool_size - 2:
 			continue
 		var local_target: Vector2 = target_position[i] + card.get_centered_offset(scale_target) + _parallax_offset
-		card.position = UIAnimationUtils.smooth_move_animation(card.position, local_target)
+		card.position = UIAnimationUtils.smooth_move_animation(card.position, local_target, follow_weight)
 
 #==queries==
 ## 获取当前关联的玩家。
@@ -210,7 +214,7 @@ func card_move(_render_event: RenderEvent = RenderEvent.NULL_EVENT) -> void:
 	var master_tween: Tween = create_tween()
 	DefenceAnimationManager.do_card_layout(master_tween, area.items_pool, target_position, total_scale_factor, preview)
 	layout_tween = UIAnimationUtils.replace_tween(layout_tween, master_tween)
-	master_tween.finished.connect(_on_tween_finished)
+	master_tween.finished.connect(_on_tween_finished, CONNECT_ONE_SHOT)
 
 #==internal==
 ## 补间完成回调：记录顶层卡片的基准 Y 坐标。

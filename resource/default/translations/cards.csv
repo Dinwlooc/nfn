@@ -63,3 +63,26 @@ nfn:buff_ignite,点燃,ignite
 nfn:buff_ignite_DES,打出时受 2 点无源生命伤害并解除,On play take 2 source-less health damage and remove
 nfn:tag_high_temp,高温,high temperature
 nfn:tag_no_source,无来源,no source
+nfn:ui_caption_hp,HP,HP
+nfn:ui_caption_mp,MP,MP
+nfn:ui_caption_morale,战意,Morale
+nfn:ui_hp_tooltip,生命值 %d/%d。剩余%d点生命值，上限%d点。若生命值不高于0且得不到治疗，你的濒死阶段结束后你将无法行动。,"HP %d/%d. Remaining %d HP, max %d. If HP is 0 or lower without healing, you will be unable to act after your Dying phase ends."
+nfn:ui_mp_tooltip,精神值 %d/%d。剩余%d点精神值，上限%d点。当前精神提供%d张手牌上限。每失去4点精神，你将失去一点手牌上限。,"MP %d/%d. Remaining %d MP, max %d. Current MP grants %d hand limit. Every 4 MP lost reduces your hand limit by 1."
+nfn:ui_ap_tooltip,行动点：当前剩余%d点行动点。每回合将行动点重置为%d点。,AP: %d remaining. Resets to %d AP at the start of each turn.
+nfn:ui_morale_level_fmt,Lv.%d,Lv.%d
+nfn:ui_morale_level_max,4+,4+
+nfn:ui_morale_tooltip_level,战意等级：%s,Morale Level: %s
+nfn:ui_morale_tooltip_value,当前战意：%d / %d,Current Morale: %d / %d
+nfn:ui_morale_tooltip_breakdown,攻击：%d  无类型：%d  防御：%d,Attack: %d  Neutral: %d  Defense: %d
+nfn:ui_morale_tooltip_bonus,固定加成：%s,Fixed Bonus: %s
+nfn:ui_morale_bonus_0,无,None
+nfn:ui_morale_bonus_1,每回合初始行动点 +1,Initial AP per turn +1
+nfn:ui_morale_bonus_2,每回合初始行动点 +1、手牌上限 +1,"Initial AP per turn +1, Hand Limit +1"
+nfn:ui_morale_bonus_3,每回合初始行动点 +1、手牌上限 +1、每回合抽牌 +1,"Initial AP per turn +1, Hand Limit +1, Draw per turn +1"
+nfn:ui_morale_upgrade_rule,回合结束总战意达阈值后清空战意并升 1 级，每次升级抽 1 张牌。,"When total Morale reaches the threshold at end of turn, clear Morale, level up by 1, and draw 1 card."
+nfn:ui_speed_tooltip,速度：%d,Speed: %d
+nfn:ui_speed_tooltip_empty,速度：--,Speed: --
+nfn:ui_hand_quick_sort,快速理牌,Quick Sort
+nfn:ui_hand_play_card,打出,Play
+nfn:ui_hand_discard,弃牌,Discard
+nfn:ui_hand_abandon_response,放弃响应,Pass

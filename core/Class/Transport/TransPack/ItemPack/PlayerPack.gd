@@ -20,6 +20,9 @@ enum MainProperty {
 	MORALE_LEVEL,
 	SPEED,
 	CHARACTER_NAME,
+	MORALE_NEUTRAL,
+	MODIFIED_HAND_LIMIT,
+	MORALE_SEQUENCE,
 	END
 }
 
@@ -51,6 +54,10 @@ const STANDARD_MORALE_LEVEL: int = 0
 const STANDARD_SPEED: int = 1
 ## 标准角色渲染键
 const STANDARD_CHARACTER_NAME: StringName = &""
+## 标准无类型战意
+const STANDARD_MORALE_NEUTRAL: int = 0
+## 标准修正手牌上限
+const STANDARD_MODIFIED_HAND_LIMIT: int = 5
 
 ## 座位索引
 var seat_index: int
@@ -82,6 +89,12 @@ var morale_level: int
 var speed: int
 ## 角色渲染键（角色名，与卡牌名对等）
 var character_name: StringName
+## 无类型战意
+var morale_neutral: int
+## 含修饰的手牌上限
+var modified_hand_limit: int
+## 战意获取顺序序列
+var morale_sequence: PackedInt32Array
 
 ## 构造器，初始化所有字段。
 func _init(
@@ -100,7 +113,10 @@ func _init(
 	init_morale_defense: int = STANDARD_MORALE_DEFENSE,
 	init_morale_level: int = STANDARD_MORALE_LEVEL,
 	init_speed: int = STANDARD_SPEED,
-	init_character_name: StringName = STANDARD_CHARACTER_NAME
+	init_character_name: StringName = STANDARD_CHARACTER_NAME,
+	init_morale_neutral: int = STANDARD_MORALE_NEUTRAL,
+	init_modified_hand_limit: int = STANDARD_MODIFIED_HAND_LIMIT,
+	init_morale_sequence: PackedInt32Array = PackedInt32Array()
 ) -> void:
 	super._init(init_id)
 	seat_index = init_seat_index
@@ -118,6 +134,9 @@ func _init(
 	morale_level = init_morale_level
 	speed = init_speed
 	character_name = init_character_name
+	morale_neutral = init_morale_neutral
+	modified_hand_limit = init_modified_hand_limit
+	morale_sequence = init_morale_sequence.duplicate()
 ## 根据玩家实例创建数据包，并填充到 pack_overriding（若未提供则新建）。调用父类后填充玩家特有属性。
 ## @factory @seam_override
 static func init_from_item(item: Item, pack_overriding: ItemPack = PlayerPack.new()) -> PlayerPack:
@@ -140,6 +159,9 @@ static func init_from_item(item: Item, pack_overriding: ItemPack = PlayerPack.ne
 	base_pack.morale_level = player.morale_level
 	base_pack.speed = player.get_attribute(&"speed")
 	base_pack.character_name = player.get_character_name()
+	base_pack.morale_neutral = player.morale_neutral
+	base_pack.modified_hand_limit = player.get_hand_limit()
+	base_pack.morale_sequence = player.morale_sequence.duplicate()
 	base_pack.update_merge_mask()
 	return base_pack
 ## 序列化自身属性。
@@ -176,6 +198,12 @@ func serialize_to_buffer(buffer: StreamPeerBuffer) -> void:
 		SerializationUtil.write(buffer, speed)
 	if merge_mask & (1 << MainProperty.CHARACTER_NAME):
 		SerializationUtil.write(buffer, character_name)
+	if merge_mask & (1 << MainProperty.MORALE_NEUTRAL):
+		SerializationUtil.write(buffer, morale_neutral)
+	if merge_mask & (1 << MainProperty.MODIFIED_HAND_LIMIT):
+		SerializationUtil.write(buffer, modified_hand_limit)
+	if merge_mask & (1 << MainProperty.MORALE_SEQUENCE):
+		SerializationUtil.write(buffer, morale_sequence)
 ## 反序列化自身属性。
 ## @side_effect @seam_override
 ## @override
@@ -211,6 +239,12 @@ static func deserialize_from_buffer(buffer: StreamPeerBuffer, pack_overriding: T
 		pack_overriding.speed = SerializationUtil.read(buffer, TYPE_INT)
 	if pack_overriding.merge_mask & (1 << MainProperty.CHARACTER_NAME):
 		pack_overriding.character_name = SerializationUtil.read(buffer, TYPE_STRING_NAME)
+	if pack_overriding.merge_mask & (1 << MainProperty.MORALE_NEUTRAL):
+		pack_overriding.morale_neutral = SerializationUtil.read(buffer, TYPE_INT)
+	if pack_overriding.merge_mask & (1 << MainProperty.MODIFIED_HAND_LIMIT):
+		pack_overriding.modified_hand_limit = SerializationUtil.read(buffer, TYPE_INT)
+	if pack_overriding.merge_mask & (1 << MainProperty.MORALE_SEQUENCE):
+		pack_overriding.morale_sequence = SerializationUtil.read(buffer, TYPE_PACKED_INT32_ARRAY)
 	return pack_overriding
 ## 合并更新包。
 ## @chain_override @side_effect
@@ -246,6 +280,12 @@ func merge(update_pack: ItemPack) -> void:
 		speed = update_pack.speed
 	if update_pack.merge_mask & (1 << MainProperty.CHARACTER_NAME):
 		character_name = update_pack.character_name
+	if update_pack.merge_mask & (1 << MainProperty.MORALE_NEUTRAL):
+		morale_neutral = update_pack.morale_neutral
+	if update_pack.merge_mask & (1 << MainProperty.MODIFIED_HAND_LIMIT):
+		modified_hand_limit = update_pack.modified_hand_limit
+	if update_pack.merge_mask & (1 << MainProperty.MORALE_SEQUENCE):
+		morale_sequence = update_pack.morale_sequence.duplicate()
 ## 重置所有属性为标准态。
 ## @chain_override @side_effect
 func reset_to_standard() -> void:
@@ -265,6 +305,9 @@ func reset_to_standard() -> void:
 	morale_level = STANDARD_MORALE_LEVEL
 	speed = STANDARD_SPEED
 	character_name = STANDARD_CHARACTER_NAME
+	morale_neutral = STANDARD_MORALE_NEUTRAL
+	modified_hand_limit = STANDARD_MODIFIED_HAND_LIMIT
+	morale_sequence.clear()
 ## 计算与旧包的差异掩码。
 ## @override @pure
 func calculate_delta_mask(old_pack: PlayerPack) -> int:
@@ -299,6 +342,12 @@ func calculate_delta_mask(old_pack: PlayerPack) -> int:
 		delta_mask |= 1 << MainProperty.SPEED
 	if character_name != old_pack.character_name:
 		delta_mask |= 1 << MainProperty.CHARACTER_NAME
+	if morale_neutral != old_pack.morale_neutral:
+		delta_mask |= 1 << MainProperty.MORALE_NEUTRAL
+	if modified_hand_limit != old_pack.modified_hand_limit:
+		delta_mask |= 1 << MainProperty.MODIFIED_HAND_LIMIT
+	if morale_sequence != old_pack.morale_sequence:
+		delta_mask |= 1 << MainProperty.MORALE_SEQUENCE
 	return delta_mask
 ## 更新合并掩码。
 ## @chain_override @side_effect
@@ -336,6 +385,12 @@ func update_merge_mask() -> void:
 		merge_mask |= 1 << MainProperty.SPEED
 	if character_name != STANDARD_CHARACTER_NAME:
 		merge_mask |= 1 << MainProperty.CHARACTER_NAME
+	if morale_neutral != STANDARD_MORALE_NEUTRAL:
+		merge_mask |= 1 << MainProperty.MORALE_NEUTRAL
+	if modified_hand_limit != STANDARD_MODIFIED_HAND_LIMIT:
+		merge_mask |= 1 << MainProperty.MODIFIED_HAND_LIMIT
+	if not morale_sequence.is_empty():
+		merge_mask |= 1 << MainProperty.MORALE_SEQUENCE
 ## 返回类名静态方法。
 ## @override @pure
 static func get_class_name_static() -> StringName:
@@ -360,6 +415,9 @@ func _update_and_calculate_delta(player: Player) -> void:
 	_compare_update_morale_level(player)
 	_compare_update_speed(player)
 	_compare_update_character_name(player)
+	_compare_update_morale_neutral(player)
+	_compare_update_modified_hand_limit(player)
+	_compare_update_morale_sequence(player)
 	version = (version + 1) % VERSION_MAX
 ## 比较并更新座位索引。
 ## @atomic
@@ -456,3 +514,22 @@ func _compare_update_character_name(player: Player) -> void:
 	if character_name != player.get_character_name():
 		merge_mask |= 1 << MainProperty.CHARACTER_NAME
 		character_name = player.get_character_name()
+## 比较并更新无类型战意。
+## @atomic
+func _compare_update_morale_neutral(player: Player) -> void:
+	if morale_neutral != player.morale_neutral:
+		merge_mask |= 1 << MainProperty.MORALE_NEUTRAL
+		morale_neutral = player.morale_neutral
+## 比较并更新修正手牌上限。
+## @atomic
+func _compare_update_modified_hand_limit(player: Player) -> void:
+	var new_val: int = player.get_hand_limit()
+	if modified_hand_limit != new_val:
+		merge_mask |= 1 << MainProperty.MODIFIED_HAND_LIMIT
+		modified_hand_limit = new_val
+## 比较并更新战意获取顺序序列。
+## @atomic
+func _compare_update_morale_sequence(player: Player) -> void:
+	if morale_sequence != player.morale_sequence:
+		merge_mask |= 1 << MainProperty.MORALE_SEQUENCE
+		morale_sequence = player.morale_sequence.duplicate()

@@ -19,6 +19,8 @@ const LayerParallaxRuntime = preload("res://core/Class/Face/Utils/LayerParallaxR
 @onready var area_hand: AreaFace = $AreaFaceHand
 ## 选中态补间槽位（同一时刻只保留一条）
 var selection_tween: Tween = null
+## 战意升级脉冲一次性补间槽位（同一时刻只保留一条）
+var level_up_tween: Tween = null
 ## 层视差运行时实例
 var _parallax: LayerParallaxRuntime = null
 ## 原始位置（用于还原图标）
@@ -37,10 +39,18 @@ var _was_selected: bool = false
 var _cached_hp: int = 0
 ## 缓存的MP值（用于检测变化）
 var _cached_mp: int = 0
+## 已播放过升级反馈的玩家 id（防重放门）
+var _last_level_up_player_id: int = -1
+## 已播放过升级反馈的最高等级（防重放门）
+var _last_level_up_level: int = -1
 ## 缓存的玩家ID（用于伤害事件）
 var _cached_player_id: int = 0
 ## 缓存的属性计算结果（留作扩展）
 var _cached_properties: Dictionary = {}
+## 对手卡面 Buff 显示条（挂在 Button 之下，保证悬停可达且点击可冒泡选中）
+var _buff_bar: BuffBar = null
+## Buff 显示条随动锚点（紧随立绘容器 CharacterPanel 下方，随选中动画与视差同步移位）
+var _buff_bar_anchor: Control = null
 #==consts==
 ## 选中动画时长（秒）
 const SELECT_ANIMATION_DURATION: float = 0.2
@@ -58,6 +68,18 @@ const FLOAT_AMPLITUDE: float = 10.0
 const FLOAT_FREQUENCY: float = 0.004
 ## 选中时角色容器的缩放系数
 const CONTAINER_SELECTED_SCALE: float = 0.95
+## 选中展开属性面板时的渲染层级（置于邻卡之上）
+const SELECTED_Z_INDEX: int = 10
+## 升级脉冲高亮色
+const LEVEL_UP_GLOW_COLOR: Color = Color(1.35, 1.18, 1.55, 1.0)
+## 升级脉冲上浮偏移（像素）
+const LEVEL_UP_HOP_OFFSET: float = -8.0
+## 升级脉冲亮起上浮时长（秒）
+const LEVEL_UP_PULSE_UP_TIME: float = 0.14
+## 升级脉冲回落归位时长（秒）
+const LEVEL_UP_PULSE_DOWN_TIME: float = 0.24
+## Buff 显示条锚点相对立绘容器左下角的偏移（x 为左内缩，y 为底边下间距）
+const BUFF_BAR_OFFSET: Vector2 = Vector2(8.0, 8.0)
 
 #==record==
 ## 选中态目标位姿（四项总是成组使用）。
@@ -90,11 +112,27 @@ func _ready() -> void:
 	_properties_original_scale = properties.scale
 	character.set_mirrored(true)
 	_setup_parallax()
-## 物理帧：选中图标可见时驱动浮动。
+	_buff_bar_anchor = get_node_or_null(^"Button/BuffBarAnchor") as Control
+	_buff_bar = get_node_or_null(^"Button/BuffBarAnchor/BuffBar") as BuffBar
+	_sync_buff_bar_anchor()
+	if _buff_bar:
+		_buff_bar.set_expanded(false, false)
+	if properties and properties.has_signal(&"level_up_event_matched"):
+		properties.connect(&"level_up_event_matched", tween_update)
+## 退树时断开属性面板升级事件转发并清理升级补间。
+## @override
+func _exit_tree() -> void:
+	if properties and properties.has_signal(&"level_up_event_matched") and properties.is_connected(&"level_up_event_matched", tween_update):
+		properties.disconnect(&"level_up_event_matched", tween_update)
+	level_up_tween = UIAnimationUtils.clear_tween(level_up_tween)
+	_last_level_up_player_id = -1
+	_last_level_up_level = -1
+## 物理帧：更新视差、同步 Buff 锚点并驱动选中图标浮动。
 ## @override
 func _physics_process(delta: float) -> void:
 	if _parallax != null:
 		_parallax.update(delta, get_viewport().get_mouse_position())
+	_sync_buff_bar_anchor()
 	if selected_icon.visible:
 		_update_floating_icon()
 ## 建立层表：背板与子面板绝对写回；立绘连同剪切框一起走 CharacterPanel 的相对叠加；选中图标与主题背板各按深度随动。
@@ -136,6 +174,9 @@ func _apply_theme_profile(profile_overriding: CharacterProfile) -> void:
 func data_update(new_item: RenderItem, _render_item: RenderEvent = RenderEvent.NULL_EVENT) -> void:
 	if not new_item:
 		return
+	if _buff_bar:
+		_buff_bar.bind_item(new_item)
+		_buff_bar.set_expanded(new_item.selected, false)
 	var button: Button = get_node(^"Button")
 	if item == new_item:
 		_handle_same_item_update(new_item)
@@ -163,23 +204,33 @@ func data_update(new_item: RenderItem, _render_item: RenderEvent = RenderEvent.N
 	_init_cached_stats()
 	_apply_character_theme()
 	call_deferred(&"_refresh_ui")
-## 补间更新：先提交选中态差量，再把伤害事件转给受击演出。
+## 补间更新：先提交选中态差量，再处理伤害与战意升级事件。
 ## @override
 func tween_update(render_event: RenderEvent = RenderEvent.NULL_EVENT) -> void:
 	_update_selected_effects()
-	if render_event.get_type() == RenderEvent.DefaultType.DAMAGED:
+	var event_type: StringName = render_event.get_type()
+	if event_type == RenderEvent.DefaultType.DAMAGED:
 		_handle_damage_event(render_event)
+	if event_type == RenderEvent.DefaultType.MORALE_LEVEL_UP:
+		_handle_level_up_event(render_event)
 ## 重置卡面到初始状态（用于回收复用）：清槽位、瞬时归位、清缓存。
 ## @override
 func reset() -> void:
 	super.reset()
+	if _buff_bar:
+		_buff_bar.clear()
+		_buff_bar.set_expanded(false, false)
+	properties.set_player(null)
 	item = null
 	_was_selected = false
 	selection_tween = UIAnimationUtils.clear_tween(selection_tween)
+	level_up_tween = UIAnimationUtils.clear_tween(level_up_tween)
 	character.stop_damage_animation()
 	_restore_original_pose()
 	_cached_hp = 0
 	_cached_mp = 0
+	_last_level_up_player_id = -1
+	_last_level_up_level = -1
 	_cached_player_id = 0
 	_cached_properties.clear()
 
@@ -188,8 +239,12 @@ func reset() -> void:
 ## @atomic
 func tween_selected(selected: bool) -> void:
 	_was_selected = selected
+	z_index = SELECTED_Z_INDEX if selected else 0
+	if _buff_bar:
+		_buff_bar.set_expanded(selected, true)
 	var tween: Tween = create_tween()
 	do_selected(tween, character_container, properties, _build_selection_pose(selected))
+	tween.finished.connect(_sync_buff_bar_anchor)
 	selection_tween = UIAnimationUtils.replace_tween(selection_tween, tween)
 	selected_icon.visible = selected
 	if not selected:
@@ -203,6 +258,35 @@ static func do_selected(tween: Tween, container: Control, properties_overriding:
 	tween.parallel().tween_property(container, ^"size", pose.container_size, SELECT_ANIMATION_DURATION)
 	tween.parallel().tween_property(properties_overriding, ^"position", pose.properties_position, SELECT_ANIMATION_DURATION)
 	tween.parallel().tween_property(properties_overriding, ^"scale", pose.properties_scale, SELECT_ANIMATION_DURATION)
+## 升级一次性演出入口：目标卡亮起并轻幅上浮脉冲后归位。
+## @hook
+func play_level_up_animation() -> void:
+	modulate = Color.WHITE
+	position.y = 0.0
+	var tween: Tween = create_tween()
+	do_level_up_pulse(tween, self)
+	level_up_tween = UIAnimationUtils.replace_tween(level_up_tween, tween)
+## 升级脉冲装配：目标卡亮起并轻幅上浮后平滑回位。
+## @atomic @seam
+static func do_level_up_pulse(
+	tween: Tween,
+	target: Control,
+	glow_color_overriding: Color = LEVEL_UP_GLOW_COLOR,
+	hop_offset_overriding: float = LEVEL_UP_HOP_OFFSET,
+	up_duration_overriding: float = LEVEL_UP_PULSE_UP_TIME,
+	down_duration_overriding: float = LEVEL_UP_PULSE_DOWN_TIME
+) -> void:
+	tween.set_parallel(true)
+	tween.tween_property(target, ^"modulate", glow_color_overriding, up_duration_overriding) \
+		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tween.tween_property(target, ^"position:y", hop_offset_overriding, up_duration_overriding) \
+		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tween.chain()
+	tween.set_parallel(true)
+	tween.tween_property(target, ^"modulate", Color.WHITE, down_duration_overriding) \
+		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tween.tween_property(target, ^"position:y", 0.0, down_duration_overriding) \
+		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 
 #==internal==
 ## 处理同一物品的数据更新（数值变化）
@@ -236,10 +320,14 @@ func _init_cached_stats() -> void:
 	if not item:
 		_cached_hp = 0
 		_cached_mp = 0
+		_last_level_up_player_id = -1
+		_last_level_up_level = -1
 		_cached_player_id = 0
 		return
 	_cached_hp = item.data.HP
 	_cached_mp = item.data.MP
+	_last_level_up_player_id = -1
+	_last_level_up_level = -1
 	_cached_player_id = item.data.get_id()
 	_cached_properties.clear()
 ## 生成伤害渲染事件并直接交给内部处理器
@@ -276,12 +364,29 @@ func _update_selected_effects() -> void:
 ## 瞬时写回未选中位姿（回收路径禁止建补间）。
 ## @internal
 func _restore_original_pose() -> void:
+	z_index = 0
+	modulate = Color.WHITE
+	position = Vector2.ZERO
 	character_container.position = _container_original_position
 	character_container.size = _container_original_size
 	properties.position = _properties_original_position
 	properties.scale = _properties_original_scale
+	_sync_buff_bar_anchor()
 	selected_icon.visible = false
 	selected_icon.position = _icon_original_position
+## 同步 Buff 显示条锚点至立绘容器 CharacterPanel 下方，随其位置、底边与视差变化。
+## @internal
+func _sync_buff_bar_anchor() -> void:
+	if not _buff_bar_anchor or not character_container:
+		return
+	var button: Control = _buff_bar_anchor.get_parent() as Control
+	var button_offset: Vector2 = button.position if button else Vector2.ZERO
+	var anchor_card_pos: Vector2 = Vector2(
+		character_container.position.x + BUFF_BAR_OFFSET.x,
+		character_container.position.y + character_container.size.y + BUFF_BAR_OFFSET.y
+	)
+	_buff_bar_anchor.position = anchor_card_pos - button_offset
+	_buff_bar_anchor.scale = character_container.scale
 ## 更新选中图标的浮动效果（逐帧程序化通道，不占补间槽位）
 ## @internal
 func _update_floating_icon() -> void:
@@ -306,3 +411,17 @@ func _handle_damage_event(event: RenderEvent) -> void:
 	var max_hp: int = data.modified_HP_max
 	var remaining_ratio: float = float(current_hp) / float(max_hp) if max_hp > 0 else 1.0
 	character.play_damage_animation(hp_damage, mp_damage, remaining_ratio)
+## 处理战意升级事件：按 player_id 过滤并通过防重放门后触发升级脉冲反馈。
+## @internal
+func _handle_level_up_event(event: RenderEvent) -> void:
+	if not item or not item.data:
+		return
+	var player_id: int = int(event.config.get(&"player_id", -1))
+	var new_level: int = int(event.config.get(&"new_level", 0))
+	if player_id != item.data.get_id() or new_level <= 0:
+		return
+	if _last_level_up_player_id == player_id and new_level <= _last_level_up_level:
+		return
+	_last_level_up_player_id = player_id
+	_last_level_up_level = new_level
+	play_level_up_animation()

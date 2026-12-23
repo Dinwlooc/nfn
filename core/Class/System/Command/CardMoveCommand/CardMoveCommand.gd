@@ -155,9 +155,14 @@ static func do_move_in(context: Context, game_state: GameState) -> void:
 	if not context.target_area:
 		context.source_area.cards_add(context.moved_cards)
 		return
+	var buffed_discard_cards: Array[Card] = []
 	if context.target_area is AreaDiscard and game_state.buff_manager:
 		for card: Card in context.moved_cards:
-			game_state.buff_manager.reset_host_buffs(card, false)
+			if not game_state.buff_manager.get_buffs(card).is_empty():
+				buffed_discard_cards.append(card)
+				game_state.buff_manager.reset_host_buffs(card, false)
 	context.target_area.cards_add(context.moved_cards)
+	for card: Card in buffed_discard_cards:
+		RuleTrans.send_buff_update(game_state, card)
 	RuleTrans.send_cards(context.source_area, context.target_area, context.moved_cards)
 	GlobalConsole._print(["CardMoveCommand:卡牌移动完成"])

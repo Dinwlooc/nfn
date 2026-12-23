@@ -8,56 +8,145 @@
 [ext_resource type="Script" uid="uid://cfjpkvg8bm4fi" path="res://resource/default/assets/Area/areaface/PlayerStatus/dot_unit.gd" id="6_1w0bs"]
 [ext_resource type="Script" uid="uid://ci0qv2rcc5l3b" path="res://resource/default/assets/Area/areaface/PlayerStatus/text_icon_indicator.gd" id="7_7tnk2"]
 [ext_resource type="Script" uid="uid://cy62p1it8728u" path="res://resource/default/assets/Area/areaface/PlayerStatus/particle_manager.gd" id="8_k6e0a"]
-[ext_resource type="PackedScene" path="res://resource/default/assets/Area/areaface/PlayerStatus/panel_background.tscn" id="9_chrome"]
+[ext_resource type="PackedScene" uid="uid://bkn7ygmsj3u6" path="res://resource/default/assets/Area/areaface/PlayerStatus/panel_background.tscn" id="9_chrome"]
+[ext_resource type="Script" uid="uid://b3pba8yfydntm" path="res://resource/default/assets/Area/areaface/PlayerStatus/hp_well_overlay.gd" id="10_hpov"]
+[ext_resource type="Script" uid="uid://cabcybmby2sch" path="res://resource/default/assets/Area/areaface/PlayerStatus/mp_well_overlay.gd" id="11_mpov"]
+[ext_resource type="Script" uid="uid://cvqgk0urdhdoe" path="res://resource/default/assets/Area/areaface/PlayerStatus/morale_dna_overlay.gd" id="12_dnaov"]
+[ext_resource type="Script" uid="uid://co2oafh8wq2db" path="res://resource/default/assets/Area/areaface/PlayerStatus/speed_badge.gd" id="13_spd"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_ggemd"]
+resource_local_to_scene = true
 shader = ExtResource("1_j7r54")
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_level_badge"]
+resource_local_to_scene = true
+bg_color = Color(0.05, 0.04, 0.05, 0.42)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.76, 0.62, 0.94, 0.68)
+corner_radius_top_left = 2
+corner_radius_top_right = 2
+corner_radius_bottom_right = 2
+corner_radius_bottom_left = 2
+corner_detail = 1
+anti_aliasing = false
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_speed_plate"]
+resource_local_to_scene = true
+bg_color = Color(0.05, 0.04, 0.05, 0.42)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.56, 0.78, 0.88, 0.68)
+corner_radius_top_left = 2
+corner_radius_top_right = 2
+corner_radius_bottom_right = 2
+corner_radius_bottom_left = 2
+corner_detail = 1
+anti_aliasing = false
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_dri28"]
 resource_local_to_scene = true
-bg_color = Color(0.5181976, 0.14782932, 0, 0.84705883)
-border_color = Color(0.992157, 0.113725, 0, 1)
+bg_color = Color(0.07, 0.03, 0.035, 0.25)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.86, 0.36, 0.32, 0.55)
 corner_detail = 1
-shadow_color = Color(1, 1, 1, 0.458824)
-shadow_size = 2
+shadow_color = Color(0, 0, 0, 0.45)
+shadow_size = 1
 anti_aliasing = false
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_dri28"]
+resource_local_to_scene = true
 shader = ExtResource("1_dri28")
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_dvwbm"]
 resource_local_to_scene = true
-bg_color = Color(1, 0.4509804, 0.47058824, 1)
+bg_color = Color(1, 0.22, 0.18, 0.96)
 corner_detail = 1
-shadow_color = Color(0, 0, 0, 0.482)
+shadow_color = Color(0, 0, 0, 0.48)
+anti_aliasing = false
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_mp_well"]
+resource_local_to_scene = true
+bg_color = Color(0.03, 0.06, 0.08, 0.19)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.32, 0.72, 0.8, 0.5)
+corner_detail = 1
+shadow_color = Color(0, 0, 0, 0.45)
+shadow_size = 1
 anti_aliasing = false
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_j7r54"]
+resource_local_to_scene = true
 shader = ExtResource("1_dri28")
 
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_mp_unit_frame"]
+resource_local_to_scene = true
+bg_color = Color(0.04, 0.06, 0.09, 0.36)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.28, 0.42, 0.5, 0.72)
+corner_detail = 1
+shadow_color = Color(0.16, 0.92, 0.96, 0.45)
+anti_aliasing = false
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_ap_bay"]
+resource_local_to_scene = true
+bg_color = Color(0, 0, 0, 0)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.84, 0.74, 0.36, 0.48)
+corner_radius_top_left = 2
+corner_radius_top_right = 2
+corner_radius_bottom_right = 2
+corner_radius_bottom_left = 2
+corner_detail = 1
+shadow_color = Color(0, 0, 0, 0.45)
+shadow_size = 1
+anti_aliasing = false
+
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_j7r54"]
-bg_color = Color(0.908206, 0.956616, 1.54018e-06, 1)
-corner_radius_top_left = 15
-corner_radius_top_right = 15
-corner_radius_bottom_right = 15
-corner_radius_bottom_left = 15
-shadow_color = Color(1, 1, 0, 0.905882)
-shadow_size = 5
+resource_local_to_scene = true
+bg_color = Color(0.96, 0.88, 0.22, 1)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+shadow_color = Color(1, 0.94, 0.25, 0.72)
+shadow_size = 4
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_m8l5k"]
-bg_color = Color(0.211765, 0, 0.67451, 0.780392)
-border_color = Color(0.992157, 0.113725, 0, 1)
+resource_local_to_scene = true
+bg_color = Color(0.05, 0.035, 0.075, 0.25)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.64, 0.46, 0.88, 0.55)
 corner_detail = 1
-shadow_color = Color(1, 1, 1, 0.458824)
-shadow_size = 2
+shadow_color = Color(0, 0, 0, 0.45)
+shadow_size = 1
 anti_aliasing = false
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_2skah"]
 resource_local_to_scene = true
-bg_color = Color(0.368627, 0.168627, 1, 1)
+bg_color = Color(0.42, 0.22, 1, 1)
 border_color = Color(0.992157, 0.113725, 0, 1)
 corner_detail = 1
-shadow_color = Color(0, 0, 0, 0.482)
+shadow_color = Color(0, 0, 0, 0.48)
 anti_aliasing = false
 
 [node name="AreaFaceSelf_Properties" type="Control" unique_id=810112760]
@@ -74,218 +163,430 @@ script = ExtResource("1_dvwbm")
 [node name="PanelBackground" parent="." unique_id=315230596 instance=ExtResource("9_chrome")]
 layout_mode = 1
 
-[node name="HPBar" type="Control" parent="." unique_id=825881445]
+[node name="HeadersBand" type="Control" parent="." unique_id=1901000001]
+anchors_preset = 0
+offset_left = 10.0
+offset_top = 14.0
+offset_right = 112.0
+offset_bottom = 36.0
+mouse_filter = 2
+
+[node name="LevelBadge" type="Panel" parent="HeadersBand" unique_id=1901000010]
+layout_mode = 0
+offset_right = 49.0
+offset_bottom = 22.0
+mouse_filter = 1
+theme_override_styles/panel = SubResource("StyleBoxFlat_level_badge")
+
+[node name="ValueLabel" type="Label" parent="HeadersBand/LevelBadge" unique_id=1901000011]
 layout_mode = 1
-anchors_preset = 8
-anchor_left = 0.5
-anchor_top = 0.5
-anchor_right = 0.5
-anchor_bottom = 0.5
-offset_left = -45.197
-offset_top = 98.80051
-offset_right = -45.197
-offset_bottom = 98.80051
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-rotation = -1.5708
+mouse_filter = 1
+theme_override_colors/font_color = Color(0.96, 0.94, 0.9, 1)
+theme_override_colors/font_outline_color = Color(0.05, 0.04, 0.06, 0.94)
+theme_override_constants/outline_size = 1
+theme_override_font_sizes/font_size = 12
+text = "Lv.0"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="SpeedBadge" type="Control" parent="HeadersBand" unique_id=1901000004]
+anchors_preset = 0
+offset_left = 53.0
+offset_right = 102.0
+offset_bottom = 22.0
+mouse_filter = 1
+script = ExtResource("13_spd")
+
+[node name="BadgePlate" type="Panel" parent="HeadersBand/SpeedBadge" unique_id=1901000005]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 1
+theme_override_styles/panel = SubResource("StyleBoxFlat_speed_plate")
+
+[node name="CenterRow" type="HBoxContainer" parent="HeadersBand/SpeedBadge" unique_id=1901000012]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
 mouse_filter = 2
+theme_override_constants/separation = 3
+alignment = 1
+
+[node name="GlyphLabel" type="Label" parent="HeadersBand/SpeedBadge/CenterRow" unique_id=1901000006]
+layout_mode = 2
+mouse_filter = 1
+theme_override_colors/font_color = Color(0.62, 0.9, 1, 0.98)
+theme_override_colors/font_outline_color = Color(0.05, 0.04, 0.06, 0.94)
+theme_override_constants/outline_size = 1
+theme_override_font_sizes/font_size = 12
+text = "»"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="ValueLabel" type="Label" parent="HeadersBand/SpeedBadge/CenterRow" unique_id=1901000007]
+layout_mode = 2
+mouse_filter = 1
+theme_override_colors/font_color = Color(0.96, 0.94, 0.9, 1)
+theme_override_colors/font_outline_color = Color(0.05, 0.04, 0.06, 0.94)
+theme_override_constants/outline_size = 1
+theme_override_font_sizes/font_size = 12
+text = "--"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="HPBar" type="Control" parent="." unique_id=825881445]
+anchors_preset = 0
+offset_left = 8.0
+offset_top = 40.0
+offset_right = 38.0
+offset_bottom = 220.0
+mouse_filter = 1
 script = ExtResource("3_x2uyb")
+block_scale = 0.85
+display_mode = 1
+vertical_layout = true
+top_inset = 12.0
+bottom_inset = 13.0
+side_inset = 5.0
+
+[node name="ColumnCaption" type="Label" parent="HPBar" unique_id=1902000001]
+layout_mode = 0
+offset_right = 30.0
+offset_bottom = 14.0
+theme_override_colors/font_color = Color(1, 0.72, 0.68, 0.98)
+theme_override_colors/font_outline_color = Color(0.05, 0.04, 0.06, 0.94)
+theme_override_constants/outline_size = 2
+theme_override_font_sizes/font_size = 10
+text = "HP"
+horizontal_alignment = 1
+vertical_alignment = 1
 
 [node name="FillBackground" type="Panel" parent="HPBar" unique_id=1897376245]
-use_parent_material = true
+clip_contents = true
 layout_mode = 0
-offset_left = 26.0
-offset_right = 187.0
-offset_bottom = 21.0
+offset_top = 15.0
+offset_right = 30.0
+offset_bottom = 180.0
+mouse_filter = 1
 theme_override_styles/panel = SubResource("StyleBoxFlat_dri28")
 
+[node name="HPWellOverlay" type="Control" parent="HPBar/FillBackground" unique_id=1902000002]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("10_hpov")
+
 [node name="ValueLabel" type="Label" parent="HPBar" unique_id=316275878]
+visible = false
 layout_mode = 0
-offset_left = 25.0
-offset_top = -13.0
-offset_right = 485.0
-offset_bottom = 247.0
-rotation = 1.5708
-scale = Vector2(0.1, 0.1)
-theme_override_colors/font_color = Color(1, 0, 0, 1)
-theme_override_font_sizes/font_size = 80
+offset_top = 15.0
+offset_right = 30.0
+offset_bottom = 29.0
+theme_override_colors/font_color = Color(1, 0.5, 0.5, 1)
+theme_override_colors/font_outline_color = Color(0.05, 0.04, 0.06, 0.94)
+theme_override_constants/outline_size = 2
+theme_override_font_sizes/font_size = 9
 text = "-"
 horizontal_alignment = 1
+vertical_alignment = 1
 
 [node name="Template" type="Panel" parent="HPBar" unique_id=1062224499]
 visible = false
 material = SubResource("ShaderMaterial_dri28")
 use_parent_material = true
 layout_mode = 0
-offset_left = 26.0
-offset_right = 28.0
-offset_bottom = 17.0
+offset_left = 5.0
+offset_top = 27.0
+offset_right = 25.0
+offset_bottom = 33.0
+mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_dvwbm")
 
 [node name="MPContainer" type="Control" parent="." unique_id=1871222108]
-layout_mode = 1
-anchors_preset = 8
-anchor_left = 0.5
-anchor_top = 0.5
-anchor_right = 0.5
-anchor_bottom = 0.5
-offset_left = -61.197
-offset_top = -104.1995
-offset_right = -21.196999
-offset_bottom = -64.1995
-grow_horizontal = 2
-grow_vertical = 2
+anchors_preset = 0
+offset_left = 41.0
+offset_top = 40.0
+offset_right = 77.0
+offset_bottom = 220.0
+mouse_filter = 1
 script = ExtResource("5_k6e0a")
 
-[node name="Container" type="HBoxContainer" parent="MPContainer" unique_id=3291562]
+[node name="ColumnCaption" type="Label" parent="MPContainer" unique_id=1903000001]
 layout_mode = 0
-offset_left = 45.0
-offset_top = 168.0
-offset_right = 242.0
-offset_bottom = 188.0
-rotation = -1.5708
+offset_right = 36.0
+offset_bottom = 14.0
+theme_override_colors/font_color = Color(0.6, 0.96, 1, 0.98)
+theme_override_colors/font_outline_color = Color(0.05, 0.04, 0.06, 0.94)
+theme_override_constants/outline_size = 2
+theme_override_font_sizes/font_size = 10
+text = "MP"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="MPWellPlate" type="Panel" parent="MPContainer" unique_id=1903000002]
+clip_contents = true
+layout_mode = 0
+offset_top = 15.0
+offset_right = 36.0
+offset_bottom = 180.0
+mouse_filter = 1
+theme_override_styles/panel = SubResource("StyleBoxFlat_mp_well")
+
+[node name="MPWellOverlay" type="Control" parent="MPContainer/MPWellPlate" unique_id=1903000003]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("11_mpov")
+
+[node name="OverflowContainer" type="VBoxContainer" parent="MPContainer" unique_id=1903000005]
+layout_mode = 0
+offset_left = 3.0
+offset_top = 17.0
+offset_right = 33.0
+offset_bottom = 41.0
+mouse_filter = 2
+theme_override_constants/separation = 2
+alignment = 2
+
+[node name="Container" type="VBoxContainer" parent="MPContainer" unique_id=3291562]
+layout_mode = 0
+offset_left = 3.0
+offset_top = 44.0
+offset_right = 33.0
+offset_bottom = 178.0
+theme_override_constants/separation = 3
+alignment = 2
 
 [node name="ValueLabel" type="Label" parent="MPContainer" unique_id=1763094863]
+visible = false
 layout_mode = 0
-offset_left = 44.999905
-offset_top = 178.0
-offset_right = 315.00085
-offset_bottom = 378.0
-scale = Vector2(0.1, 0.1)
-theme_override_colors/font_color = Color(0, 1, 0.7921569, 1)
-theme_override_font_sizes/font_size = 80
+offset_top = 15.0
+offset_right = 36.0
+offset_bottom = 29.0
+theme_override_colors/font_color = Color(0, 1, 0.792157, 1)
+theme_override_colors/font_outline_color = Color(0.05, 0.04, 0.06, 0.94)
+theme_override_constants/outline_size = 2
+theme_override_font_sizes/font_size = 9
 text = "-"
 horizontal_alignment = 1
+vertical_alignment = 1
 
 [node name="Template" type="Control" parent="MPContainer" unique_id=344167776]
 visible = false
 material = SubResource("ShaderMaterial_j7r54")
 use_parent_material = true
-custom_minimum_size = Vector2(20, 20)
+custom_minimum_size = Vector2(22, 22)
 anchors_preset = 0
-offset_left = 45.0
-offset_top = 168.0
-offset_right = 65.0
-offset_bottom = 188.0
+offset_left = 7.0
+offset_top = 44.0
+offset_right = 29.0
+offset_bottom = 66.0
+size_flags_horizontal = 4
+mouse_filter = 2
 script = ExtResource("6_1w0bs")
+
+[node name="FramePanel" type="Panel" parent="MPContainer/Template" unique_id=1903000006]
+layout_mode = 0
+offset_left = 3.8
+offset_top = 3.8
+offset_right = 18.2
+offset_bottom = 18.2
+rotation = 0.785398
+pivot_offset = Vector2(7.2, 7.2)
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_mp_unit_frame")
 
 [node name="DotContainer" type="GridContainer" parent="MPContainer/Template" unique_id=2101998059]
 layout_mode = 0
-offset_left = -19.0
-offset_top = -6.0
-offset_right = 22.0
-offset_bottom = 37.0
-rotation = -2.35619
-scale = Vector2(-0.3, 0.3)
-pivot_offset = Vector2(19.2, 19.2)
+offset_left = 3.0
+offset_top = 3.0
+offset_right = 19.0
+offset_bottom = 19.0
+rotation = 2.35619
+scale = Vector2(-0.68, 0.68)
+pivot_offset = Vector2(8, 8)
+mouse_filter = 2
+theme_override_constants/h_separation = 2
+theme_override_constants/v_separation = 2
 columns = 2
 
 [node name="ColorRect" type="ColorRect" parent="MPContainer/Template/DotContainer" unique_id=2000440283]
 use_parent_material = true
-custom_minimum_size = Vector2(18, 18)
+custom_minimum_size = Vector2(7, 7)
 layout_mode = 2
-color = Color(0, 1, 1, 1)
+mouse_filter = 2
+color = Color(0, 0.96, 1, 0.92)
 
 [node name="ColorRect2" type="ColorRect" parent="MPContainer/Template/DotContainer" unique_id=1487964914]
-custom_minimum_size = Vector2(18, 18)
+custom_minimum_size = Vector2(7, 7)
 layout_mode = 2
-color = Color(0, 1, 1, 1)
+mouse_filter = 2
+color = Color(0, 0.96, 1, 0.92)
 
 [node name="ColorRect3" type="ColorRect" parent="MPContainer/Template/DotContainer" unique_id=663503118]
-custom_minimum_size = Vector2(18, 18)
+custom_minimum_size = Vector2(7, 7)
 layout_mode = 2
-color = Color(0, 1, 1, 1)
+mouse_filter = 2
+color = Color(0, 0.96, 1, 0.92)
 
 [node name="ColorRect4" type="ColorRect" parent="MPContainer/Template/DotContainer" unique_id=1133305394]
-custom_minimum_size = Vector2(18, 18)
+custom_minimum_size = Vector2(7, 7)
 layout_mode = 2
-color = Color(0, 1, 1, 1)
+mouse_filter = 2
+color = Color(0, 0.96, 1, 0.92)
 
 [node name="APContainer" type="Control" parent="." unique_id=2084904102]
 anchors_preset = 0
-anchor_left = 0.5
-anchor_top = 0.5
-anchor_right = 0.5
-anchor_bottom = 0.5
-offset_left = -56.197
-offset_top = 32.8005
-offset_right = -56.197
-offset_bottom = 32.8005
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
+offset_left = 8.0
+offset_top = 224.0
+offset_right = 114.394
+offset_bottom = 260.0
+mouse_filter = 1
 script = ExtResource("7_7tnk2")
 
+[node name="APBayPlate" type="Panel" parent="APContainer" unique_id=1904000001]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 1
+theme_override_styles/panel = SubResource("StyleBoxFlat_ap_bay")
+
 [node name="Icon" type="Panel" parent="APContainer" unique_id=1897480467]
-use_parent_material = true
 layout_mode = 0
-offset_left = 13.0
-offset_top = 63.0
-offset_right = 28.0
-offset_bottom = 78.0
+offset_left = 7.0
+offset_top = 10.0
+offset_right = 23.0
+offset_bottom = 26.0
+mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_j7r54")
 
 [node name="Label" type="Label" parent="APContainer" unique_id=370512949]
 layout_mode = 0
-offset_left = 47.0
-offset_top = 53.0
-offset_right = 294.0
-offset_bottom = 218.0
-scale = Vector2(0.2, 0.2)
-theme_override_colors/font_color = Color(1, 0.992157, 0.666667, 1)
-theme_override_colors/font_shadow_color = Color(1, 1, 0.341176, 0.478431)
-theme_override_constants/shadow_outline_size = 17
-theme_override_font_sizes/font_size = 120
-text = "3 / 3"
+offset_left = 25.0
+offset_right = 56.0
+offset_bottom = 36.0
+mouse_filter = 1
+theme_override_colors/font_color = Color(1, 0.92, 0.28, 1)
+theme_override_font_sizes/font_size = 24
+text = "3"
+horizontal_alignment = 2
+vertical_alignment = 1
+
+[node name="SlashLabel" type="Label" parent="APContainer" unique_id=1904000010]
+layout_mode = 0
+offset_left = 57.0
+offset_top = 2.0
+offset_right = 66.0
+offset_bottom = 36.0
+mouse_filter = 1
+theme_override_colors/font_color = Color(0.84, 0.86, 0.9, 0.94)
+theme_override_font_sizes/font_size = 16
+text = "/"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="InitLabel" type="Label" parent="APContainer" unique_id=1904000003]
+layout_mode = 0
+offset_left = 80.0
+offset_top = 2.0
+offset_right = 104.0
+offset_bottom = 36.0
+mouse_filter = 1
+theme_override_colors/font_color = Color(0.84, 0.86, 0.9, 0.94)
+theme_override_font_sizes/font_size = 16
+text = "3"
+vertical_alignment = 1
 
 [node name="MoraleBar" type="Control" parent="." unique_id=548585462]
-layout_mode = 1
-anchors_preset = 8
-anchor_left = 0.5
-anchor_top = 0.5
-anchor_right = 0.5
-anchor_bottom = 0.5
-offset_left = -68.197
-offset_top = 98.80051
-offset_right = -68.197
-offset_bottom = 98.8005
-grow_horizontal = 2
-grow_vertical = 2
-rotation = -1.5708
-mouse_filter = 2
+anchors_preset = 0
+offset_left = 80.0
+offset_top = 40.0
+offset_right = 114.0
+offset_bottom = 220.0
+mouse_filter = 1
 script = ExtResource("3_x2uyb")
+block_scale = 0.85
+display_mode = 2
+vertical_layout = true
+top_inset = 6.0
+bottom_inset = 6.0
+side_inset = 5.0
+
+[node name="ColumnCaption" type="Label" parent="MoraleBar" unique_id=1905000001]
+layout_mode = 0
+offset_right = 34.0
+offset_bottom = 14.0
+theme_override_colors/font_color = Color(0.9, 0.78, 1, 0.98)
+theme_override_colors/font_outline_color = Color(0.05, 0.04, 0.06, 0.94)
+theme_override_constants/outline_size = 2
+theme_override_font_sizes/font_size = 10
+text = "战意"
+horizontal_alignment = 1
+vertical_alignment = 1
 
 [node name="FillBackground" type="Panel" parent="MoraleBar" unique_id=60687949]
-use_parent_material = true
+clip_contents = true
 layout_mode = 0
-offset_left = 25.9997
-offset_top = 94.0001
-offset_right = 187.0
-offset_bottom = 115.0
+offset_top = 15.0
+offset_right = 34.0
+offset_bottom = 180.0
+mouse_filter = 1
 theme_override_styles/panel = SubResource("StyleBoxFlat_m8l5k")
 
+[node name="MoraleDnaOverlay" type="Control" parent="MoraleBar/FillBackground" unique_id=1905000002]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("12_dnaov")
+
 [node name="ValueLabel" type="Label" parent="MoraleBar" unique_id=820599670]
+visible = false
 layout_mode = 0
-offset_left = 26.9997
-offset_top = 77.0001
-offset_right = 1622.0
-offset_bottom = 248.0
-scale = Vector2(0.1, 0.1)
-theme_override_colors/font_color = Color(0.49145, 0.00316546, 0.908895, 1)
-theme_override_font_sizes/font_size = 120
-text = "-"
+offset_top = 15.0
+offset_right = 34.0
+offset_bottom = 29.0
+mouse_filter = 1
+theme_override_colors/font_color = Color(0.96, 0.94, 0.9, 1)
+theme_override_colors/font_outline_color = Color(0.05, 0.04, 0.06, 0.94)
+theme_override_constants/outline_size = 1
+theme_override_font_sizes/font_size = 12
+text = "Lv.0"
 horizontal_alignment = 1
 vertical_alignment = 1
 
 [node name="MoraleValueLabel" type="RichTextLabel" parent="MoraleBar" unique_id=798058004]
 visible = false
 layout_mode = 0
-offset_left = 25.0
-offset_top = 114.0
-offset_right = 1653.0
-offset_bottom = 401.0
-scale = Vector2(0.1, 0.1)
-theme_override_font_sizes/normal_font_size = 120
+offset_top = 15.0
+offset_right = 34.0
+offset_bottom = 33.0
+theme_override_font_sizes/normal_font_size = 9
 text = "-"
 horizontal_alignment = 1
 
@@ -294,12 +595,13 @@ visible = false
 material = SubResource("ShaderMaterial_dri28")
 use_parent_material = true
 layout_mode = 0
-offset_left = 25.999695
-offset_top = 94.0001
-offset_right = 27.999695
-offset_bottom = 111.0001
+offset_left = 5.0
+offset_top = 21.0
+offset_right = 29.0
+offset_bottom = 26.0
+mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_2skah")
 
 [node name="ParticleManager" type="Node2D" parent="." unique_id=1442607241]
-position = Vector2(-1, 13)
+position = Vector2(61, 135)
 script = ExtResource("8_k6e0a")

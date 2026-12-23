@@ -217,8 +217,32 @@ static func send_buff_update(game_state: GameState, host_item: Item) -> void:
 	if not game_state or not host_item or not game_state.buff_manager:
 		return
 	var packs: Array[BuffPack] = game_state.buff_manager.build_buff_packs(host_item)
+	var target_area_name: StringName = RenderArea.DefaultArea.DISCARD
+	var target_player_id: int = RenderRequest.PUBLIC_AREA_PLAYER_ID
+	var owner_peer_id: int = 0
+	if host_item is Player:
+		target_area_name = RenderArea.DefaultArea.PLAYERS
+	var card: Card = host_item as Card
+	if card:
+		if card.area_name != &"":
+			target_area_name = card.area_name
+		target_player_id = card.area_player_id if card.area_player_id != 0 else RenderRequest.PUBLIC_AREA_PLAYER_ID
+		if card.area_name == RenderArea.DefaultArea.HAND and card.player:
+			owner_peer_id = card.player.peer_id
+	var event_type: RenderRequest.BuffUpdate.EventType = RenderRequest.BuffUpdate.EventType.UPDATE
 	if packs.is_empty():
+		event_type = RenderRequest.BuffUpdate.EventType.CLEAR
+		var host_pack: BuffPack = BuffPack.new()
+		host_pack.host_item_type = host_item.data.pack_class.get_class_name_static()
+		host_pack.host_item_id = host_item.get_id()
+		packs.append(host_pack)
+	var request: RenderRequest.BuffUpdate = RenderRequest.BuffUpdate.new(
+		target_area_name, event_type, packs, target_player_id
+	)
+	if owner_peer_id > 0:
+		request.send_to_player(owner_peer_id)
 		return
+	request.send_to_player(MultiplayerPeer.TARGET_PEER_BROADCAST)
 
 ## 发送阶段集合请求（对指定嵌套位点上的一个阶段发送增量包）
 ## @atomic

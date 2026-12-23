@@ -70,10 +70,10 @@ script = ExtResource("8_22a37")
 
 [node name="CenterTextFace" parent="Control/AreaCenter" unique_id=1256582331 node_paths=PackedStringArray("render_control") instance=ExtResource("17_sub")]
 layout_mode = 0
-offset_left = 515.0
-offset_top = 525.0
-offset_right = 1133.0
-offset_bottom = 587.0
+offset_left = 500.0
+offset_top = 543.0
+offset_right = 1100.0
+offset_bottom = 583.0
 render_control = NodePath("../..")
 
 [node name="StageFace" type="Control" parent="Control/AreaCenter" unique_id=734852879 node_paths=PackedStringArray("render_control")]

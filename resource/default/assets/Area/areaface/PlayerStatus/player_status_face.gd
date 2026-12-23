@@ -44,14 +44,27 @@ const PANEL_ENTER_TIME: float = 0.3
 @onready var ap_indicator: TextIconIndicator = $APContainer
 ## 战意条指示器
 @onready var morale_indicator: BlockIndicator = $MoraleBar
-## 战意等级标签
-@onready var morale_level_label: Label = $MoraleBar/ValueLabel
+## 战意等级标签（优先读取 HeadersBand/LevelBadge/ValueLabel，回退兼容 MoraleBar/ValueLabel）
+@onready var morale_level_label: Label = _resolve_morale_level_label()
 ## 战意数值标签
 @onready var morale_value_label: RichTextLabel = $MoraleBar/MoraleValueLabel
 ## 粒子管理器
 @onready var particle_manager: ParticleManager = $ParticleManager
+## 速度徽标（预留于 HeadersBand 右侧，缺失时安全跳过）
+@onready var speed_badge: Control = get_node_or_null(^"HeadersBand/SpeedBadge") as Control
 ## 面板背景（合并后的单场景，承担配色与装饰）
 @onready var panel_background: Control = get_node_or_null(^"PanelBackground")
+## 生命列标题标签
+@onready var hp_caption_label: Label = get_node_or_null(^"HPBar/ColumnCaption") as Label
+## 精神列标题标签
+@onready var mp_caption_label: Label = get_node_or_null(^"MPContainer/ColumnCaption") as Label
+## 战意列标题标签
+@onready var morale_caption_label: Label = get_node_or_null(^"MoraleBar/ColumnCaption") as Label
+
+#==signals==
+## 匹配本面板玩家的升级事件已完成本地处理，供宿主组件同步演播
+## @emitter
+signal level_up_event_matched(event: RenderEvent)
 
 #==vars==
 ## 状态数据（从 PlayerPack 同步）
@@ -64,6 +77,10 @@ var _current_player: RenderItem = null
 var _cached_player_id: int = -1
 ## 是否已完成首次数据同步
 var _initialized: bool = false
+## 已播放过升级演出的玩家 id（防重放门）
+var _last_level_up_player_id: int = -1
+## 已播放过升级演出的最高等级（防重放门）
+var _last_level_up_level: int = -1
 ## 流血粒子发射计数
 var _bleed_frame_counter: int = 0
 ## 当前流血发射间隔（帧）
@@ -88,17 +105,23 @@ func _ready() -> void:
 		morale_indicator,
 		morale_level_label,
 		morale_value_label,
-		particle_manager
+		particle_manager,
+		speed_badge
 	)
 	_data.hp_changed.connect(_ui_updater.on_hp_changed)
 	_data.mp_changed.connect(_ui_updater.on_mp_changed)
 	_data.ap_changed.connect(_ui_updater.on_ap_changed)
-	_data.morale_changed.connect(_ui_updater.on_morale_changed)
+	_data.morale_state_changed.connect(_ui_updater.on_morale_state_changed)
+	_data.hand_limit_changed.connect(_ui_updater.on_hand_limit_changed)
+	_data.speed_changed.connect(_ui_updater.on_speed_changed)
 	if enter_offscreen_on_start:
 		_original_position = position
 		position = UIAnimationUtils.compute_offscreen_position(self, get_viewport_rect().size)
 	_setup_parallax()
 	_bind_style_parallax()
+	_refresh_localized_texts()
+	if GlobalConfig and not GlobalConfig.resource_packs_reloaded.is_connected(_refresh_localized_texts):
+		GlobalConfig.resource_packs_reloaded.connect(_refresh_localized_texts)
 
 #==hooks==
 ## 每帧：驱动 UI 更新器；满足间隔时从当前血量块发出流血粒子
@@ -108,21 +131,46 @@ func _process(delta: float) -> void:
 		return
 	_apply_parallax(delta)
 	_ui_updater.process(delta)
-	if not _bleed_active or _data.hp_current <= 0:
+	if not _bleed_active or _data.hp_current <= 0 or _bleed_interval <= 0:
 		_bleed_frame_counter = 0
 		return
 	_bleed_frame_counter += 1
 	if _bleed_frame_counter % _bleed_interval != 0:
 		return
-	# 触发流血粒子效果
-	var available: int = _data.hp_current
-	var idx: int = randi_range(0, available - 1)
-	var block: Panel = hp_indicator.blocks[idx]
+	var blocks: Array[Panel] = hp_indicator.blocks
+	if blocks.is_empty():
+		return
+	var max_idx: int = mini(_data.hp_current, blocks.size()) - 1
+	if max_idx < 0:
+		return
+	var idx: int = randi_range(0, max_idx)
+	var block: Panel = blocks[idx]
 	var dir: int = 1 if randf() > 0.5 else -1
 	var pos_x: float = block.global_position.x + (block.size.x if dir == 1 else 0.0)
 	var pos: Vector2 = Vector2(pos_x, block.global_position.y + block.size.y * 0.5)
 	var ratio: float = float(_data.hp_current) / float(_data.hp_max) if _data.hp_max > 0 else 0.0
 	particle_manager.emit_blood_bleed_single(pos, dir, ratio)
+
+## 补间更新：响应玩家区战意升级事件，匹配本面板玩家并通过防重放门后触发升级粒子演出。
+## @override
+func tween_update(render_event: RenderEvent = RenderEvent.NULL_EVENT) -> void:
+	if render_event.get_type() != RenderEvent.DefaultType.MORALE_LEVEL_UP:
+		return
+	var player_id: int = int(render_event.config.get(&"player_id", -1))
+	var new_level: int = int(render_event.config.get(&"new_level", 0))
+	if player_id == -1 or player_id != _cached_player_id or new_level <= 0:
+		return
+	if _last_level_up_player_id == player_id and new_level <= _last_level_up_level:
+		return
+	_last_level_up_player_id = player_id
+	_last_level_up_level = new_level
+	play_level_up_animation()
+	level_up_event_matched.emit(render_event)
+## 升级一次性演出入口：复用粒子管理器发射升级粒子。
+## @hook
+func play_level_up_animation() -> void:
+	if _ui_updater:
+		_ui_updater.play_level_up_effect()
 
 #==color_scheme==
 ## 应用角色色系：entries 为 PanelColorEntry 数组，可为空或任意组合。
@@ -152,15 +200,25 @@ func apply_character_profile(profile: CharacterProfile) -> void:
 ## 层视差运行时实例
 var _parallax: LayerParallaxRuntime = null
 
-## 建立层表：深度越大，位移与缩放越明显
+## 建立层表：三列主指标统一 0.55，顶栏 0.50，行动点 0.62，粒子最前 1.00；HeadersBand 缺失时安全跳过。
 ## @internal
 func _setup_parallax() -> void:
 	_parallax = LayerParallaxRuntime.new()
 	_parallax.setup(
 		self,
-		[ $HPBar, $MoraleBar, $MPContainer, $APContainer, $ParticleManager],
-		[0.30, 0.55, 0.55, 0.75, 0.85, 1.00]
+		[ $HPBar, $MPContainer, $MoraleBar, $APContainer, $ParticleManager ],
+		[0.55, 0.55, 0.55, 0.62, 1.00]
 	)
+	var headers_band: Control = get_node_or_null(^"HeadersBand") as Control
+	if headers_band:
+		_parallax.add(headers_band, 0.50)
+## 解析战意等级标签节点（优先新路径 HeadersBand/LevelBadge/ValueLabel，回退旧路径 MoraleBar/ValueLabel）。
+## @nullable_pure
+func _resolve_morale_level_label() -> Label:
+	var badge_label: Label = get_node_or_null(^"HeadersBand/LevelBadge/ValueLabel") as Label
+	if badge_label:
+		return badge_label
+	return get_node_or_null(^"MoraleBar/ValueLabel") as Label
 
 ## 把风格装饰带并入同一套指针视差：装饰与原背景按同一深度表随动，不各走各的。
 ## @internal
@@ -206,6 +264,8 @@ func _disconnect_from_area(target_area: RenderArea) -> void:
 	if enter_offscreen_on_start:
 		_unwatch_game_start(target_area)
 	_unsubscribe_shared_color_scheme(target_area.render_context)
+	_last_level_up_player_id = -1
+	_last_level_up_level = -1
 	super._disconnect_from_area(target_area)
 
 #==panel_entry==
@@ -277,7 +337,7 @@ func _on_render_data_changed(key: StringName) -> void:
 	if key != RenderContext.character_color_scheme_key(_cached_player_id):
 		return
 	_apply_shared_color_scheme()
-## 设置当前绑定的玩家（自动监听数据更新）
+## 设置当前绑定的玩家（切换玩家时复位同步与防重放门，避免跨玩家误推理）
 ## @side_effect
 func set_player(player: RenderItem) -> void:
 	if _current_player == player:
@@ -286,6 +346,7 @@ func set_player(player: RenderItem) -> void:
 		_current_player.data_requested.disconnect(_on_player_data_requested)
 		_current_player = null
 		_cached_player_id = -1
+	_reset_cached_stats()
 	_current_player = player
 	if not _current_player or _current_player.data is not PlayerPack:
 		_clear_display()
@@ -299,35 +360,38 @@ func set_player(player: RenderItem) -> void:
 func _on_player_data_requested(player: RenderItem) -> void:
 	if player == _current_player and player and player.data is PlayerPack:
 		_update_cached_stats(player.data)
-## 更新统计数据，计算伤害并触发事件
+## 更新统计数据，计算伤害/升级并触发事件（首次同步只同步静态读数，不发布事件）
 ## @internal
 func _update_cached_stats(player_data: PlayerPack) -> void:
-	var old_hp: int = _data.hp_current if _initialized else 0
-	var old_mp: int = _data.mp_current if _initialized else 0
-	_data.update_from_pack(player_data, not _initialized)
+	var was_initialized: bool = _initialized
+	var old_hp: int = _data.hp_current
+	var old_mp: int = _data.mp_current
+	var old_level: int = _data.morale_level
+	_data.update_from_pack(player_data, not was_initialized)
 	_initialized = true
-	var hp_damage: int = old_hp - _data.hp_current
-	var mp_damage: int = old_mp - _data.mp_current
-	if hp_damage != 0 or mp_damage != 0:
-		_trigger_damage_event(hp_damage, mp_damage)
+	if was_initialized:
+		var hp_damage: int = old_hp - _data.hp_current
+		var mp_damage: int = old_mp - _data.mp_current
+		if hp_damage != 0 or mp_damage != 0:
+			_trigger_damage_event(hp_damage, mp_damage)
+		if _data.morale_level > old_level:
+			_trigger_morale_level_up_event(old_level, _data.morale_level)
 	_update_bleed_state()
+
+## 复位同步标志、防重放门与内部统计缓存
+## @internal
+func _reset_cached_stats() -> void:
+	_initialized = false
+	_bleed_active = false
+	_last_level_up_player_id = -1
+	_last_level_up_level = -1
+	_data.clear()
 
 ## 清空显示与内部统计
 ## @internal
 func _clear_display() -> void:
 	_ui_updater.on_clear_display()
-	_initialized = false
-	_bleed_active = false
-	_data.hp_max = 0
-	_data.hp_current = 0
-	_data.mp_max = 0
-	_data.mp_current = 0
-	_data.ap_current = 0
-	_data.ap_init_max = 0
-	_data.morale_level = 0
-	_data.morale_attack = 0
-	_data.morale_defense = 0
-	_data.morale_required = 0
+	_reset_cached_stats()
 ## 向守区发送伤害事件（用于视觉反馈）
 ## @internal
 func _trigger_damage_event(hp_damage: int, mp_damage: int) -> void:
@@ -337,6 +401,19 @@ func _trigger_damage_event(hp_damage: int, mp_damage: int) -> void:
 	event.config[&"player_id"] = _cached_player_id
 	event.config[&"hp_damage"] = hp_damage
 	event.config[&"mp_damage"] = mp_damage
+	area.tween_update(event)
+## 向玩家区发布战意升级事件（从 PlayerPack 等级增量推理）
+## @internal
+func _trigger_morale_level_up_event(old_level: int, new_level: int) -> void:
+	if _cached_player_id == -1 or not render_context or not area:
+		return
+	var event: RenderEvent = RenderEvent.new().set_type(RenderEvent.DefaultType.MORALE_LEVEL_UP)
+	event.config[&"player_id"] = _cached_player_id
+	event.config[&"old_level"] = old_level
+	event.config[&"new_level"] = new_level
+	event.config[&"draw_count"] = new_level - old_level
+	# 仅当目标等级 >= 4 且跨过的最高旧等级已 >= 3 时，该次升级才无任何固定加成
+	event.config[&"bonus_empty"] = new_level >= 4 and old_level >= 3
 	area.tween_update(event)
 ## 根据血量比更新流血状态
 ## @internal
@@ -351,3 +428,14 @@ func _update_bleed_state() -> void:
 	_bleed_active = true
 	var t: float = ratio * 2.0
 	_bleed_interval = int(lerp(float(C.BLEED_INTERVAL_AT_0), float(C.BLEED_INTERVAL_AT_50), t))
+## 从文本处理器刷新面板静态标题与初始等级显示
+## @internal
+func _refresh_localized_texts() -> void:
+	if hp_caption_label:
+		hp_caption_label.text = GlobalConfig.get_text(&"nfn:ui_caption_hp")
+	if mp_caption_label:
+		mp_caption_label.text = GlobalConfig.get_text(&"nfn:ui_caption_mp")
+	if morale_caption_label:
+		morale_caption_label.text = GlobalConfig.get_text(&"nfn:ui_caption_morale")
+	if morale_level_label and not _initialized:
+		morale_level_label.text = GlobalConfig.get_text(&"nfn:ui_morale_level_fmt", [0])

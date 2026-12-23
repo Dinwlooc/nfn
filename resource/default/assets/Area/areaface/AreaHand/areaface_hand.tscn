@@ -19,9 +19,9 @@ script = ExtResource("1_08dya")
 [node name="UIContainer" type="Control" parent="." unique_id=665256330]
 anchors_preset = 0
 offset_left = 54.0
-offset_top = 45.0
+offset_top = 10.0
 offset_right = 573.0
-offset_bottom = 82.0
+offset_bottom = 47.0
 
 [node name="QuickSortUI" type="Panel" parent="UIContainer" unique_id=2088255128]
 custom_minimum_size = Vector2(100, 20)
@@ -38,28 +38,6 @@ horizontal_alignment = 1
 vertical_alignment = 1
 
 [node name="QuickSortButton" type="Button" parent="UIContainer/QuickSortUI" unique_id=237052096]
-layout_mode = 0
-offset_right = 101.0
-offset_bottom = 39.0
-action_mode = 0
-flat = true
-
-[node name="FlipCardUI" type="Panel" parent="UIContainer" unique_id=1901000004]
-custom_minimum_size = Vector2(100, 20)
-layout_mode = 0
-offset_left = 120.0
-offset_right = 220.0
-offset_bottom = 39.0
-
-[node name="FlipCardLabel" type="Label" parent="UIContainer/FlipCardUI" unique_id=1901000005]
-layout_mode = 0
-offset_right = 101.0
-offset_bottom = 39.0
-text = "翻转"
-horizontal_alignment = 1
-vertical_alignment = 1
-
-[node name="FlipCardButton" type="Button" parent="UIContainer/FlipCardUI" unique_id=1901000006]
 layout_mode = 0
 offset_right = 101.0
 offset_bottom = 39.0

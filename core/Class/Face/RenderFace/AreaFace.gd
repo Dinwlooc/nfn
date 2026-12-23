@@ -140,6 +140,10 @@ func on_into_area() -> void:
 ## @hook
 func on_outto_area() -> void:
 	pass
+## 悬停卡牌变化钩子：悬停引用发生变化（进入、离开或断开）时调用。
+## @hook
+func on_hover_changed(_previous: RenderItem, _current: RenderItem) -> void:
+	pass
 
 #==signals_in==
 ## 卡牌移除回调：断开该卡牌的鼠标信号。
@@ -155,8 +159,10 @@ func connect_cards_signals(card: RenderItem) -> void:
 ## @signal_listener
 func disconnect_card_signals(card: RenderItem) -> void:
 	if hovering_card == card:
+		var previous: RenderItem = hovering_card
 		card.set_hovering(false)
 		hovering_card = null
+		on_hover_changed(previous, null)
 	card.mouse_entered_item.disconnect(_on_card_mouse_entered)
 	card.mouse_exited_item.disconnect(_on_card_mouse_exited)
 ## 卡牌鼠标进入回调：更新悬停状态。
@@ -164,17 +170,24 @@ func disconnect_card_signals(card: RenderItem) -> void:
 func _on_card_mouse_entered(card: RenderItem) -> void:
 	if card.dragged:
 		return
-	if hovering_card and hovering_card != card:
-		card.set_hovering(false)
+	var previous: RenderItem = hovering_card
+	if previous == card:
+		card.set_hovering(true)
+		return
+	if previous:
+		previous.set_hovering(false)
 	hovering_card = card
 	card.set_hovering(true)
+	on_hover_changed(previous, card)
 ## 卡牌鼠标离开回调：清除悬停状态。
 ## @signal_listener
 func _on_card_mouse_exited(card: RenderItem) -> void:
 	if hovering_card != card:
 		return
+	var previous: RenderItem = hovering_card
 	card.set_hovering(false)
 	hovering_card = null
+	on_hover_changed(previous, null)
 
 #==input==
 ## 输入事件处理：检测鼠标进入/离开，并触发拖拽更新。

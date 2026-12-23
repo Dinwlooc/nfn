@@ -4,6 +4,7 @@
 [ext_resource type="PackedScene" uid="uid://bjdp8ibnlaew1" path="res://resource/default/assets/Character/charactercard/character_container.tscn" id="2_en3oj"]
 [ext_resource type="PackedScene" path="res://resource/default/assets/Area/areaface/PlayerStatus/panel_background.tscn" id="3_chrome"]
 [ext_resource type="Texture2D" uid="uid://caivq3rbvlms4" path="res://resource/default/assets/Character/character_selected_icon.png" id="4_selicon"]
+[ext_resource type="Script" path="res://core/Class/Face/RenderFace/BuffBar.gd" id="5_buffbar"]
 
 [node name="AreaFaceSelf" type="Control" unique_id=389224729]
 layout_mode = 3
@@ -71,3 +72,19 @@ focus_mode = 0
 shortcut_feedback = false
 shortcut_in_tooltip = false
 flat = true
+
+[node name="BuffBarAnchor" type="Control" parent="." unique_id=2071484451]
+layout_mode = 0
+offset_left = 10.0
+offset_top = 302.0
+offset_right = 80.0
+offset_bottom = 336.0
+mouse_filter = 2
+
+[node name="BuffBar" type="Control" parent="BuffBarAnchor" unique_id=2071484452]
+anchors_preset = 0
+offset_right = 70.0
+offset_bottom = 34.0
+mouse_filter = 1
+script = ExtResource("5_buffbar")
+icon_size = 16.0

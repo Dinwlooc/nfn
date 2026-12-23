@@ -4,6 +4,7 @@
 [ext_resource type="Texture2D" uid="uid://ljvviksp78nn" path="res://resource/default/assets/Card/suit/suit.png" id="2_u6ebe"]
 [ext_resource type="Shader" uid="uid://djthhwx1jlu43" path="res://resource/default/shader/gdshader/scifi_card_overlay.gdshader" id="3_scifi_overlay"]
 [ext_resource type="Shader" uid="uid://crjwuweqxnqtg" path="res://resource/default/shader/gdshader/scifi_card_back.gdshader" id="4_scifi_back"]
+[ext_resource type="Script" uid="uid://dotfaq5axk6x5" path="res://core/Class/Face/RenderFace/BuffBar.gd" id="5_80eys"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_ycaky"]
 resource_local_to_scene = true
@@ -51,6 +52,7 @@ theme_override_styles/panel = SubResource("StyleBoxFlat_ycaky")
 anchors_preset = 0
 offset_right = 40.0
 offset_bottom = 40.0
+mouse_filter = 2
 
 [node name="ColorRect2" type="ColorRect" parent="ColorRectParent" unique_id=1164006210]
 layout_mode = 0
@@ -214,5 +216,16 @@ offset_bottom = 222.0
 mouse_filter = 1
 theme_override_styles/normal = SubResource("StyleBoxEmpty_tg7if")
 theme_override_styles/hover = SubResource("StyleBoxTexture_wshpf")
+keep_pressed_outside = true
 action_mode = 0
 flat = true
+
+[node name="BuffBar" type="Control" parent="Button" unique_id=2071484440]
+anchors_preset = 0
+offset_left = 37.0
+offset_top = 182.0
+offset_right = 107.0
+offset_bottom = 216.0
+mouse_filter = 1
+script = ExtResource("5_80eys")
+icon_size = 16.0

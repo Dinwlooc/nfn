@@ -63,17 +63,23 @@ const LEVELUP_PARTICLE_SCALE_MAX: float = 6.0    # 粒子最大尺寸
 const LEVELUP_DAMPING: float = 150.0             # 速度阻尼（每秒速度减少量）
 ## ---- HP/MP/战意颜色等UI常量 ----
 ## 当前生命块颜色
-const COLOR_HP_CURRENT: Color = Color(0.99, 0.1, 0.0, 0.7)
+const COLOR_HP_CURRENT: Color = Color(1.0, 0.22, 0.18, 0.96)
 ## 已失去的生命块颜色
-const COLOR_HP_LOST: Color = Color(0.5, 0.5, 0.5, 0.7)
+const COLOR_HP_LOST: Color = Color(0.20, 0.18, 0.20, 0.36)
 ## 当前法力点颜色
 const COLOR_MP_CURRENT: Color = Color(0, 1.0, 1.0, 0.7)
 ## 已失去的法力点颜色
 const COLOR_MP_LOST: Color = Color(0.2, 0.2, 0.2, 0.7)
+## 战意序列类型编码：攻击 / 防御 / 无类型
+const MORALE_KIND_ATTACK: int = 0
+const MORALE_KIND_DEFENSE: int = 1
+const MORALE_KIND_NEUTRAL: int = 2
 ## 攻击战意颜色
 const COLOR_MORALE_ATTACK: Color = Color(0.8, 0.2, 0.8, 0.8)
 ## 防御战意颜色
 const COLOR_MORALE_DEFENSE: Color = Color(0.2, 0.4, 0.8, 0.8)
+## 无类型战意颜色
+const COLOR_MORALE_NEUTRAL: Color = Color(0.82, 0.86, 0.92, 0.8)
 ## 战意满层颜色
 const COLOR_MORALE_FULL: Color = Color(0.7, 0.3, 1.0, 0.85)
 
@@ -91,12 +97,24 @@ const MP_BLINK_DURATION: float = 0.2
 const MP_DOT_FADE_OUT_DURATION: float = 0.2
 ## 战意块整体缩放
 const MORALE_BLOCK_SCALE: float = 0.8
-## 战意块闪烁时长（秒）
+## 战意块闪烁时长（秒，单步半周期）
 const MORALE_BLINK_DURATION: float = 0.15
-## 战意等级升级所需总士气阈值（按等级顺序）
-const UPGRADE_REQUIREMENTS: Array[int] = [7, 12, 15, 18]
+## 战意块闪烁交替次数（5 段线性插值总长 = (times * 2 + 1) * duration = 0.75s）
+const MORALE_BLINK_TIMES: int = 2
 ## 新战意块淡入时长（秒）
 const MORALE_NEW_BLOCK_FADE_DURATION: float = 1.0
+## 战意满条全条白闪到紫色的线性渐变时长（秒）
+const MORALE_FULL_GRADIENT_DURATION: float = 2.0
+## 战意满条波浪呼吸幅度（RGB 乘 0.85~1.15）
+const MORALE_BREATH_AMPLITUDE: float = 0.15
+## 战意满条波浪呼吸推进间隔（帧）
+const MORALE_BREATH_FRAME_INTERVAL: int = 4
+## 战意满条波浪呼吸相邻格相位偏移（64 步正弦表）
+const MORALE_BREATH_PHASE_OFFSET: int = 2
+## 战意等级升级所需总士气阈值（单一来源转发至 Player，避免双份常量漂移）
+## @pure
+static func get_upgrade_requirement(level: int) -> int:
+	return Player.get_morale_upgrade_requirement(level)
 
 ## ---- 两步渐变参数（生命值 > 50% 时使用） ----
 ## 闪色停留时长（秒）

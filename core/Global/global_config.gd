@@ -32,6 +32,10 @@ var _config_loader: ConfigTableLoaderScript
 var _system_tables: Dictionary[StringName, ConfigTableScript] = {}
 ## 渲染端配置表：表名 → 表
 var _render_tables: Dictionary[StringName, ConfigTableScript] = {}
+## 按语言缓存的合并翻译资源（后加载资源包覆盖同名键，保留官方其余键）
+var _translation_cache: Dictionary[StringName, Translation] = {}
+## 按语言缓存的各层原始翻译资源，作优化翻译无法遍历键名时的倒序回退
+var _translation_layers_cache: Dictionary[StringName, Array] = {}
 
 #=== Signals ===
 ## 资源包重载完成
@@ -54,6 +58,7 @@ func _ready() -> void:
 ## 加载分组资源包；未传分组时读 packs.cfg，清单缺失则用内嵌默认
 ## @delegates
 func load_all_resource_packs(packs: Dictionary = {}) -> void:
+	_invalidate_translation_cache()
 	var groups: Dictionary = packs if not packs.is_empty() else _read_packs_manifest()
 	_loader.load_all(groups)
 
@@ -73,14 +78,45 @@ func get_config_table_names(scope: StringName) -> Array[StringName]:
 ## 重载两端配置表并广播
 ## @delegates
 func reload_config_tables() -> void:
+	_invalidate_translation_cache()
 	_system_tables = _config_loader.load_scope(_config_roots(SYSTEM_CONFIG_ROOT, USER_SYSTEM_CONFIG_ROOT))
 	_render_tables = _config_loader.load_scope(_config_roots(RENDER_CONFIG_ROOT, USER_RENDER_CONFIG_ROOT))
 	config_tables_reloaded.emit()
 
-## 取翻译文本；资源缺失时原样返回键
+## 取翻译文本；资源或键缺失时原样返回键名（不跨语言回退）
 func get_translation(key: StringName, lang: StringName = &"Zh_CN") -> String:
-	var resource = load_resource(&"translation", lang)
-	return resource.get_message(key) if resource else String(key)
+	var resolved_lang: StringName = lang if lang != &"" else &"Zh_CN"
+	var merged: Translation = _get_merged_translation(resolved_lang)
+	if merged:
+		var translated: StringName = merged.get_message(key)
+		if translated != &"":
+			return String(translated)
+	var layers: Array = _get_translation_layers(resolved_lang)
+	for idx: int in range(layers.size() - 1, -1, -1):
+		var layer: Translation = layers[idx] as Translation
+		if not layer:
+			continue
+		var layer_msg: StringName = layer.get_message(key)
+		if layer_msg != &"":
+			return String(layer_msg)
+	return String(key)
+
+## 取格式化翻译文本（统一文本处理器入口）；键缺失时原样返回键名且参数不匹配时不崩溃
+func get_text(key: StringName, args: Array = [], lang: StringName = &"Zh_CN") -> String:
+	var resolved_lang: StringName = lang if lang != &"" else &"Zh_CN"
+	if not _has_translation(key, resolved_lang):
+		return String(key)
+	var template: String = get_translation(key, resolved_lang)
+	if args.is_empty():
+		return template
+	var placeholder_count: int = _count_format_placeholders(template)
+	if placeholder_count <= 0:
+		return template
+	if args.size() < placeholder_count:
+		push_warning("翻译模板参数不足：%s（需要 %d，实传 %d）" % [key, placeholder_count, args.size()])
+		return template
+	var format_args: Array = args if args.size() == placeholder_count else args.slice(0, placeholder_count)
+	return template % format_args
 
 ## 按卡表预设展开卡牌模板路径；值为每种花色的张数
 ## @delegates
@@ -167,7 +203,86 @@ func _tables_of(scope: StringName) -> Dictionary[StringName, ConfigTableScript]:
 			return _render_tables
 	return {}
 
-## 资源包加载完成回调，转发为公开信号
+## 资源包加载完成回调，转发为公开信号并失效翻译缓存
 ## @emitter
 func _on_all_packs_loaded() -> void:
+	_invalidate_translation_cache()
 	resource_packs_reloaded.emit()
+
+## 清空已合并的翻译缓存
+## @side_effect
+func _invalidate_translation_cache() -> void:
+	_translation_cache.clear()
+	_translation_layers_cache.clear()
+
+## 判断指定语言是否已登记该翻译键的非空消息
+func _has_translation(key: StringName, lang: StringName) -> bool:
+	var merged: Translation = _get_merged_translation(lang)
+	if merged and merged.get_message(key) != &"":
+		return true
+	var layers: Array = _get_translation_layers(lang)
+	for idx: int in range(layers.size() - 1, -1, -1):
+		var layer: Translation = layers[idx] as Translation
+		if layer and layer.get_message(key) != &"":
+			return true
+	return false
+
+## 按加载顺序加载指定语言的全部翻译资源层并缓存
+## @side_effect
+func _get_translation_layers(lang: StringName) -> Array:
+	if _translation_layers_cache.has(lang):
+		return _translation_layers_cache[lang]
+	var layers: Array = []
+	if not _loader:
+		return layers
+	var paths: PackedStringArray = _loader.get_resource_paths(&"translation", lang)
+	if paths.is_empty():
+		var fallback_path: String = get_resource_path(&"translation", lang)
+		if not fallback_path.is_empty():
+			paths.append(fallback_path)
+	for path: String in paths:
+		if not ResourceLoader.exists(path):
+			continue
+		var layer: Translation = load(path) as Translation
+		if layer:
+			layers.append(layer)
+	_translation_layers_cache[lang] = layers
+	return layers
+
+## 合并指定语言的各层 Translation 资源（后加载包同键覆盖，保留官方其余键）
+## @side_effect
+func _get_merged_translation(lang: StringName) -> Translation:
+	if _translation_cache.has(lang):
+		return _translation_cache[lang]
+	var layers: Array = _get_translation_layers(lang)
+	if layers.is_empty():
+		return null
+	var merged := Translation.new()
+	merged.locale = String(lang)
+	for layer_variant in layers:
+		var layer: Translation = layer_variant as Translation
+		if not layer:
+			continue
+		for msg_key: String in layer.get_message_list():
+			var msg_sn: StringName = StringName(msg_key)
+			var translated: StringName = layer.get_message(msg_sn)
+			if translated == &"":
+				continue
+			merged.add_message(msg_sn, translated)
+	_translation_cache[lang] = merged
+	return merged
+
+## 统计模板中的格式化占位符数量（跳过 %% 转义）
+## @pure
+func _count_format_placeholders(template: String) -> int:
+	var count: int = 0
+	var idx: int = 0
+	var length: int = template.length()
+	while idx < length:
+		if template[idx] == "%":
+			if idx + 1 < length and template[idx + 1] == "%":
+				idx += 2
+				continue
+			count += 1
+		idx += 1
+	return count
