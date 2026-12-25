@@ -2,6 +2,9 @@
 extends RefCounted
 class_name OperationHandler
 
+## 会话网关脚本（预加载常量；无头模式不依赖全局类缓存）
+const SessionGatewayScript: Script = preload("res://core/Class/Transport/Session/SessionGateway.gd")
+
 #=== Variables ===
 ## 对等端 id → 玩家 id 的校验映射
 var _peer_player_map: Dictionary[int, int] = {}
@@ -9,6 +12,10 @@ var _peer_player_map: Dictionary[int, int] = {}
 var _pending_requests: Dictionary[int, OperationRequest] = {}
 ## 空槽占位请求，用于区分“无请求”与“请求为空”
 var _null_request: OperationRequest = OperationRequest.new()
+## 会话网关：对局标识、客户端序号与控制纪元校验（非控制权第二权威）
+var session_gateway: Variant = SessionGatewayScript.new()
+## 由对等体 id 解析稳定 user_id 的回调（由 System 绑定 NetworkManager 反查）
+var resolve_user_id: Callable
 
 #=== Signals ===
 ## 操作验证通过信号
@@ -27,6 +34,10 @@ enum RequestState { CANCELLED, COMPLETED }
 ## @internal
 func update_verification_mapping(peer_id: int, player_id: int) -> void:
 	_peer_player_map[peer_id] = player_id
+## 注入会话网关（与传输层共用同一实例）
+## @side_effect
+func set_session_gateway(gateway: Variant) -> void:
+	session_gateway = gateway
 ## 验证请求来源是否合法
 ## @pure
 func verify_operation(request: OperationRequest) -> bool:
@@ -42,6 +53,10 @@ func handle_request(request: OperationRequest) -> void:
 	GlobalConsole._print(["OperationHandler:接受到请求：", request.get_operation_name()])
 	if not verify_operation(request):
 		GlobalConsole._print(["OperationHandler:取消请求：", request.get_operation_name(), "。原因：访问了不合法的玩家"])
+		return
+	var gate_error: StringName = _validate_session_packet(request)
+	if gate_error != &"":
+		GlobalConsole._print(["OperationHandler:取消请求：", request.get_operation_name(), "。原因：", String(gate_error)])
 		return
 	var player_id: int = request.source_player_id
 	if not _can_accept_new_request(player_id):
@@ -146,3 +161,21 @@ func _get_responsive_player_ids() -> PackedInt32Array:
 		if _pending_requests[player_id] == _null_request:
 			ids.append(player_id)
 	return ids
+
+## 校验会话包：对局标识、控制纪元与客户端序号；错误码为空串表示通过
+## @delegates(session_gateway.validate_packet)
+func _validate_session_packet(request: OperationRequest) -> StringName:
+	var sender_key: int = _resolve_sender_key(request)
+	return session_gateway.validate_packet(sender_key, request.match_id, request.client_seq, request.control_epoch, request.source_player_id)
+## 解析发送者稳定键：远端优先经 user_id 反查；NPC 用负玩家 id；回环/未知回落 peer id
+## @pure
+func _resolve_sender_key(request: OperationRequest) -> int:
+	if request.source_peer_id < 0:
+		return -request.source_player_id
+	if resolve_user_id.is_valid():
+		var resolved_user_id: int = resolve_user_id.call(request.source_peer_id)
+		if resolved_user_id > 0:
+			return resolved_user_id
+	if request.source_peer_id <= 1:
+		return 1
+	return request.source_peer_id

@@ -6,6 +6,12 @@ enum State{ PROCESS,CANCELLED,COMPLETED }
 
 ## 来源对等体 id（-1 表示由 NPC 发起）
 var source_peer_id:int
+## 对局标识（0 表示尚未开局）
+var match_id: int = 0
+## 客户端请求序号（同一发送者单调递增）
+var client_seq: int = 0
+## 控制纪元（校验缓存，权威归席位控制权）
+var control_epoch: int = 0
 ## 来源玩家 id
 var source_player_id:int
 ## 当前状态

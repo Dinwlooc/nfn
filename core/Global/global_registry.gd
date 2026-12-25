@@ -1,5 +1,13 @@
 ## 全局配置表：常量名↔序映射与单例注册/取用。
 extends Node
+#==types==
+## 单例订阅记录：外部回调与其连接到注册信号的桥接 Callable
+class SingletonSubscription:
+	extends RefCounted
+	## 外部回调
+	var callback: Callable
+	## 桥接 Callable
+	var bridge: Callable
 # 统一信号定义
 ## 单例注册完成（类型键 + 实例）
 ## @emitter
@@ -15,6 +23,8 @@ var _singletons: Dictionary = {}
 var _contexts: Dictionary = {}
 ## 常量表：类型键 → { &"array": Array[StringName], &"dic": Dictionary }
 var _constants: Dictionary = {}  # 新增常量存储 { type: { array: [], dic: {} } }
+## 单例订阅记录表：类型键 → Array[SingletonSubscription]
+var _singleton_subscriptions: Dictionary = {}
 
 #== Lifecycle ==
 ## 就绪时把官方常量表注册进来，使常量表不依赖系统层是否已装载
@@ -96,9 +106,11 @@ func check_type(type: StringName, instance: Object) -> void:
 		_:
 			push_warning("Registering unknown singleton type: " + type)
 
-## 注销单例（注册节点退出场景树时调用，防止残留悬空引用）
+## 注销单例（传实例时仅注销同一实例，防止切场景误删新单例）
 ## @side_effect
-func unregister_singleton(type: StringName) -> void:
+func unregister_singleton(type: StringName, instance_overriding: Node = null) -> void:
+	if instance_overriding != null and _singletons.get(type) != instance_overriding:
+		return
 	_singletons.erase(type)
 
 ## 订阅某类型单例：已注册立即回调，未注册则等注册完成后回调
@@ -108,10 +120,36 @@ func connect_singleton(type: StringName, callback: Callable) -> void:
 		_singletons.erase(type)
 	if _singletons.has(type):
 		callback.call(_singletons[type])
-	singleton_registered.connect(func(t: StringName, instance: Node):
-		if t != type or not callback.is_valid():
+	if not _singleton_subscriptions.has(type):
+		var bucket: Array[SingletonSubscription] = []
+		_singleton_subscriptions[type] = bucket
+	var bucket: Array = _singleton_subscriptions[type]
+	for subscription in bucket:
+		if subscription.callback == callback:
 			return
-		callback.call(instance))
+	var subscription: SingletonSubscription = SingletonSubscription.new()
+	subscription.callback = callback
+	subscription.bridge = func(t: StringName, instance: Node) -> void:
+		if t != type or not subscription.callback.is_valid():
+			return
+		subscription.callback.call(instance)
+	singleton_registered.connect(subscription.bridge)
+	bucket.append(subscription)
+## 取消某类型单例订阅（节点退出清理用）
+## @side_effect
+func disconnect_singleton(type: StringName, callback: Callable) -> void:
+	if not _singleton_subscriptions.has(type):
+		return
+	var bucket: Array = _singleton_subscriptions[type]
+	for index in range(bucket.size() - 1, -1, -1):
+		var subscription: SingletonSubscription = bucket[index]
+		if subscription.callback != callback:
+			continue
+		if singleton_registered.is_connected(subscription.bridge):
+			singleton_registered.disconnect(subscription.bridge)
+		bucket.remove_at(index)
+	if bucket.is_empty():
+		_singleton_subscriptions.erase(type)
 
 ## 取已注册单例（未注册断言失败）
 func get_singleton(type: StringName) -> Node:

@@ -20,6 +20,7 @@ nfn:gun_shotgun_DES,【射弹】。固定获得“结算生命伤害+1”增益�
 nfn:gun_frag_grenade,破片手雷,frag_grenade
 nfn:gun_frag_grenade_DES,【结算开始】若该守区牌数≤3，此牌获得“结算生命伤害+2”与“结算精神伤害+2”增益。,
 nfn:basic_shield,护盾,shield
+nfn:basic_shield_DES,无效果。,
 nfn:basic_mortar,迫击,mortar
 nfn:basic_mortar_DES,【压制】对被压制牌造成【摧毁4】，摧毁自身。,
 nfn:basic_wall,城墙,wall

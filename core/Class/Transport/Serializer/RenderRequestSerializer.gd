@@ -11,14 +11,22 @@ static var render_request_classes: Array[Script] = [
 ]
 ## 构建注册表（类 -> 索引）
 static var _registry: Dictionary = build_registry(render_request_classes)
-## 序列化RenderRequest对象
+## 序列化RenderRequest：先写类型标识与包体，再追加对局标识/客户端序号/控制纪元
 static func serialize(obj: RenderRequest) -> PackedByteArray:
-	var buffer = StreamPeerBuffer.new()
+	var buffer: StreamPeerBuffer = StreamPeerBuffer.new()
 	serialize_with_registry(buffer, obj, _registry)
+	write(buffer, obj.match_id)
+	write(buffer, obj.client_seq)
+	write(buffer, obj.control_epoch)
 	return buffer.data_array
-## 反序列化数据
+## 反序列化数据：未知标识返回 null；成功后读回三个元数据字段
 static func deserialize(serialized_data: PackedByteArray) -> RenderRequest:
-	var buffer = StreamPeerBuffer.new()
+	var buffer: StreamPeerBuffer = StreamPeerBuffer.new()
 	buffer.data_array = serialized_data
-	var result = deserialize_with_registry(buffer, render_request_classes)
-	return result as RenderRequest
+	var result: RenderRequest = deserialize_with_registry(buffer, render_request_classes) as RenderRequest
+	if result == null:
+		return null
+	result.match_id = read(buffer, TYPE_INT)
+	result.client_seq = read(buffer, TYPE_INT)
+	result.control_epoch = read(buffer, TYPE_INT)
+	return result

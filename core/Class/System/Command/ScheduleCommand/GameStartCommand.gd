@@ -41,7 +41,7 @@ func execute(game_state: GameState) -> void:
 ## @atomic
 static func do_init_setup(game_state: GameState) -> void:
 	for user in game_state.users.values():
-		game_state.player_manager.add_player(user.id)
+		game_state.player_manager.add_player(user.peer_id, user.id)
 	if not game_state.users:
 		game_state.player_manager.add_player(1)
 	game_state.player_manager.ensure_min_players(2)

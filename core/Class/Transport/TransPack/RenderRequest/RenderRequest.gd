@@ -7,6 +7,12 @@ const PUBLIC_AREA_PLAYER_ID: int = 1
 var target_area: StringName
 ## 目标区域的所属玩家 id
 var target_area_player_id: int = PUBLIC_AREA_PLAYER_ID
+## 对局标识（0 表示尚未开局）
+var match_id: int = 0
+## 客户端请求序号（同一发送者单调递增）
+var client_seq: int = 0
+## 控制纪元（随包携带的纪元字段）
+var control_epoch: int = 0
 ## 自定义参数字典（所有子类通用）
 var custom_params: Dictionary[StringName,Variant]
 @warning_ignore("assert_always_true")

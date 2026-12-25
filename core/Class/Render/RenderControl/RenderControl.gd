@@ -165,3 +165,22 @@ func _handle_request_immediate(request: RenderRequest) -> void:
 ## 区域创建回调：初始化该区域
 func _on_render_context_area_created(area: RenderArea, _player_id: int) -> void:
 	_initialize_render_area(area)
+## 退出场景树：注销单例并断开本地与全局订阅，避免重入残留信号
+func _exit_tree() -> void:
+	if transport != null and _request_queue != null and transport.render_request_received.is_connected(_request_queue.enqueue):
+		transport.render_request_received.disconnect(_request_queue.enqueue)
+	_disconnect_console_signals()
+	GlobalRegistry.disconnect_singleton(GlobalRegistry.AGENT_MANAGER_TYPE, _on_agent_manager_registered)
+	GlobalRegistry.unregister_singleton(GlobalRegistry.RENDER_CONTROL_TYPE, self)
+## 成对断开控制台信号
+func _disconnect_console_signals() -> void:
+	if GlobalConsole.c_select_hand_card.is_connected(_on_select_hand_card):
+		GlobalConsole.c_select_hand_card.disconnect(_on_select_hand_card)
+	if GlobalConsole.c_select_target.is_connected(_on_select_target):
+		GlobalConsole.c_select_target.disconnect(_on_select_target)
+	if GlobalConsole.c_play_selected_card.is_connected(_on_play_a_card):
+		GlobalConsole.c_play_selected_card.disconnect(_on_play_a_card)
+	if GlobalConsole.c_discard_cards.is_connected(_on_discard_cards):
+		GlobalConsole.c_discard_cards.disconnect(_on_discard_cards)
+	if GlobalConsole.c_abandon_response.is_connected(_on_abandon_response):
+		GlobalConsole.c_abandon_response.disconnect(_on_abandon_response)

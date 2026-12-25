@@ -19,3 +19,9 @@ var server_port: int = 0
 ## 加入游戏时的目标主机
 ## @context
 var host: String = ""
+## 加入游戏时的完整连接地址（ws:// 或 wss://）
+## @context
+var join_url: String = ""
+## 是否由常驻房间外壳托管（为真时 main_game 作为闲置牌桌跳过 System 自动装配）
+## @context
+var room_shell_hosted: bool = false

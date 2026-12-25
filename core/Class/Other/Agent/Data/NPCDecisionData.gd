@@ -24,3 +24,5 @@ var self_speed: int
 var other_players_settle_counts: Dictionary[int, int]
 ## 是否以 NPC 身份发起（为真时请求标记为 NPC 来源）
 var is_npc: bool
+## 所属阵营 id（0 表示各自为战）
+var team_id: int = 0

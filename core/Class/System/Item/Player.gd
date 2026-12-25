@@ -21,7 +21,11 @@ static var PUBLIC_PLAYER: Player = Player.new(PlayerData.new(), true).set_id(1)
 ## 连接对等体 id（-1 表示本地或未连接）
 var peer_id: int = -1
 ## 座位索引（-1 表示未分配）
+## 绑定的稳定用户 id（0 表示未绑定/AI 席）
+var owner_user_id: int = 0
 var seat_index: int = -1
+## 阵营 id（0 表示各自为战）
+var team_id: int = 0
 ## 角色渲染键（角色名，与卡牌名对等；数据层暂硬编码）
 var character_name: StringName
 ## 生命值

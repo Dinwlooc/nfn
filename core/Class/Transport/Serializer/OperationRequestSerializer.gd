@@ -9,17 +9,25 @@ static var operation_classes: Array[Script] = [
 ]
 
 ## 类名 → 索引 的正向注册表
-static var _registry:  Dictionary[StringName,int] = build_registry(operation_classes)
+static var _registry: Dictionary[StringName, int] = build_registry(operation_classes)
 
-## 序列化OperationRequest：先写类型标识，再写包体
+## 序列化OperationRequest：先写类型标识与包体，再追加对局标识/客户端序号/控制纪元
 static func serialize(obj: OperationRequest) -> PackedByteArray:
-	var buffer = StreamPeerBuffer.new()
+	var buffer: StreamPeerBuffer = StreamPeerBuffer.new()
 	serialize_with_registry(buffer, obj, _registry)
+	write(buffer, obj.match_id)
+	write(buffer, obj.client_seq)
+	write(buffer, obj.control_epoch)
 	return buffer.data_array
 
-## 反序列化OperationRequest：按类型标识分派到具体子类
+## 反序列化OperationRequest：未知标识返回 null；成功后读回三个元数据字段
 static func deserialize(serialized_data: PackedByteArray) -> OperationRequest:
-	var buffer = StreamPeerBuffer.new()
+	var buffer: StreamPeerBuffer = StreamPeerBuffer.new()
 	buffer.data_array = serialized_data
-	var result = deserialize_with_registry(buffer,operation_classes)
-	return result as OperationRequest
+	var result: OperationRequest = deserialize_with_registry(buffer, operation_classes) as OperationRequest
+	if result == null:
+		return null
+	result.match_id = read(buffer, TYPE_INT)
+	result.client_seq = read(buffer, TYPE_INT)
+	result.control_epoch = read(buffer, TYPE_INT)
+	return result

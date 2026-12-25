@@ -23,6 +23,7 @@ enum MainProperty {
 	MORALE_NEUTRAL,
 	MODIFIED_HAND_LIMIT,
 	MORALE_SEQUENCE,
+	TEAM_ID,
 	END
 }
 
@@ -58,6 +59,8 @@ const STANDARD_CHARACTER_NAME: StringName = &""
 const STANDARD_MORALE_NEUTRAL: int = 0
 ## 标准修正手牌上限
 const STANDARD_MODIFIED_HAND_LIMIT: int = 5
+## 标准阵营 id（0 表示各自为战）
+const STANDARD_TEAM_ID: int = 0
 
 ## 座位索引
 var seat_index: int
@@ -93,6 +96,8 @@ var character_name: StringName
 var morale_neutral: int
 ## 含修饰的手牌上限
 var modified_hand_limit: int
+## 阵营 id（0 表示各自为战/无阵营）
+var team_id: int
 ## 战意获取顺序序列
 var morale_sequence: PackedInt32Array
 
@@ -116,7 +121,8 @@ func _init(
 	init_character_name: StringName = STANDARD_CHARACTER_NAME,
 	init_morale_neutral: int = STANDARD_MORALE_NEUTRAL,
 	init_modified_hand_limit: int = STANDARD_MODIFIED_HAND_LIMIT,
-	init_morale_sequence: PackedInt32Array = PackedInt32Array()
+	init_morale_sequence: PackedInt32Array = PackedInt32Array(),
+	init_team_id: int = STANDARD_TEAM_ID
 ) -> void:
 	super._init(init_id)
 	seat_index = init_seat_index
@@ -137,6 +143,7 @@ func _init(
 	morale_neutral = init_morale_neutral
 	modified_hand_limit = init_modified_hand_limit
 	morale_sequence = init_morale_sequence.duplicate()
+	team_id = init_team_id
 ## 根据玩家实例创建数据包，并填充到 pack_overriding（若未提供则新建）。调用父类后填充玩家特有属性。
 ## @factory @seam_override
 static func init_from_item(item: Item, pack_overriding: ItemPack = PlayerPack.new()) -> PlayerPack:
@@ -162,6 +169,7 @@ static func init_from_item(item: Item, pack_overriding: ItemPack = PlayerPack.ne
 	base_pack.morale_neutral = player.morale_neutral
 	base_pack.modified_hand_limit = player.get_hand_limit()
 	base_pack.morale_sequence = player.morale_sequence.duplicate()
+	base_pack.team_id = player.team_id
 	base_pack.update_merge_mask()
 	return base_pack
 ## 序列化自身属性。
@@ -204,6 +212,8 @@ func serialize_to_buffer(buffer: StreamPeerBuffer) -> void:
 		SerializationUtil.write(buffer, modified_hand_limit)
 	if merge_mask & (1 << MainProperty.MORALE_SEQUENCE):
 		SerializationUtil.write(buffer, morale_sequence)
+	if merge_mask & (1 << MainProperty.TEAM_ID):
+		SerializationUtil.write(buffer, team_id)
 ## 反序列化自身属性。
 ## @side_effect @seam_override
 ## @override
@@ -245,6 +255,8 @@ static func deserialize_from_buffer(buffer: StreamPeerBuffer, pack_overriding: T
 		pack_overriding.modified_hand_limit = SerializationUtil.read(buffer, TYPE_INT)
 	if pack_overriding.merge_mask & (1 << MainProperty.MORALE_SEQUENCE):
 		pack_overriding.morale_sequence = SerializationUtil.read(buffer, TYPE_PACKED_INT32_ARRAY)
+	if pack_overriding.merge_mask & (1 << MainProperty.TEAM_ID):
+		pack_overriding.team_id = SerializationUtil.read(buffer, TYPE_INT)
 	return pack_overriding
 ## 合并更新包。
 ## @chain_override @side_effect
@@ -286,6 +298,8 @@ func merge(update_pack: ItemPack) -> void:
 		modified_hand_limit = update_pack.modified_hand_limit
 	if update_pack.merge_mask & (1 << MainProperty.MORALE_SEQUENCE):
 		morale_sequence = update_pack.morale_sequence.duplicate()
+	if update_pack.merge_mask & (1 << MainProperty.TEAM_ID):
+		team_id = update_pack.team_id
 ## 重置所有属性为标准态。
 ## @chain_override @side_effect
 func reset_to_standard() -> void:
@@ -308,6 +322,7 @@ func reset_to_standard() -> void:
 	morale_neutral = STANDARD_MORALE_NEUTRAL
 	modified_hand_limit = STANDARD_MODIFIED_HAND_LIMIT
 	morale_sequence.clear()
+	team_id = STANDARD_TEAM_ID
 ## 计算与旧包的差异掩码。
 ## @override @pure
 func calculate_delta_mask(old_pack: PlayerPack) -> int:
@@ -348,6 +363,8 @@ func calculate_delta_mask(old_pack: PlayerPack) -> int:
 		delta_mask |= 1 << MainProperty.MODIFIED_HAND_LIMIT
 	if morale_sequence != old_pack.morale_sequence:
 		delta_mask |= 1 << MainProperty.MORALE_SEQUENCE
+	if team_id != old_pack.team_id:
+		delta_mask |= 1 << MainProperty.TEAM_ID
 	return delta_mask
 ## 更新合并掩码。
 ## @chain_override @side_effect
@@ -391,6 +408,8 @@ func update_merge_mask() -> void:
 		merge_mask |= 1 << MainProperty.MODIFIED_HAND_LIMIT
 	if not morale_sequence.is_empty():
 		merge_mask |= 1 << MainProperty.MORALE_SEQUENCE
+	if team_id != STANDARD_TEAM_ID:
+		merge_mask |= 1 << MainProperty.TEAM_ID
 ## 返回类名静态方法。
 ## @override @pure
 static func get_class_name_static() -> StringName:
@@ -418,6 +437,7 @@ func _update_and_calculate_delta(player: Player) -> void:
 	_compare_update_morale_neutral(player)
 	_compare_update_modified_hand_limit(player)
 	_compare_update_morale_sequence(player)
+	_compare_update_team_id(player)
 	version = (version + 1) % VERSION_MAX
 ## 比较并更新座位索引。
 ## @atomic
@@ -533,3 +553,9 @@ func _compare_update_morale_sequence(player: Player) -> void:
 	if morale_sequence != player.morale_sequence:
 		merge_mask |= 1 << MainProperty.MORALE_SEQUENCE
 		morale_sequence = player.morale_sequence.duplicate()
+## 比较并更新阵营 id。
+## @atomic
+func _compare_update_team_id(player: Player) -> void:
+	if team_id != player.team_id:
+		merge_mask |= 1 << MainProperty.TEAM_ID
+		team_id = player.team_id

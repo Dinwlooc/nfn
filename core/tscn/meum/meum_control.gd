@@ -1,4 +1,4 @@
-## 菜单控制器：点选入口时把 LOGO 移出、按钮推向左侧边缘、房间面板从右侧滑入；确认后按进入模式进入主场景。
+## 菜单控制器：点选入口时把 LOGO 移出、按钮推向左侧边缘、房间面板从右侧滑入；确认后写入启动上下文并进入 RoomShell。
 extends Control
 
 ## 按钮停靠到左侧边缘时的横坐标
@@ -9,8 +9,8 @@ const PANEL_OPEN_X := 700.0
 const LOGO_SHIFT := -900.0
 ## 平移时长（秒）
 const SLIDE_DURATION := 0.45
-## 主游戏场景路径
-const GAME_SCENE := "res://core/tscn/game/main_game.tscn"
+## 房间外壳场景路径（网络启停与连接由 RoomShell 的 SessionLayer 接管）
+const ROOM_SHELL_SCENE := "res://core/tscn/room_shell/room_shell.tscn"
 ## 主菜单场景路径：从实验室按 Esc 返回此处
 const MENU_SCENE := "res://core/tscn/meum/main_meum.tscn"
 ## 实验室根节点基类：进入实验室前写入退出返回目标
@@ -50,18 +50,15 @@ func _on_mode_pressed(mode: LaunchContext.Mode) -> void:
 ## @side_effect
 func _on_create_pressed() -> void:
 	_on_mode_pressed(LaunchContext.Mode.CREATE)
-
 ## 点选「加入」入口
 ## @side_effect
 func _on_join_pressed() -> void:
 	_on_mode_pressed(LaunchContext.Mode.JOIN)
-
 ## 点选实验室入口：切到实验室分页；面板未展开时一并播放滑入
 ## @side_effect
 func _on_lab_pressed() -> void:
 	$RoomPanel.select_lab()
 	_open_panel()
-
 ## 实验室选中：写入实验室的返回目标，带转场加载该实验室场景
 ## @side_effect
 func _on_lab_selected(scene_path: String) -> void:
@@ -76,20 +73,19 @@ func _open_panel() -> void:
 	_panel_open = true
 	_slide(BUTTON_LEFT_X, PANEL_OPEN_X, _logo_home.x + LOGO_SHIFT)
 
-## 面板确认：写入进入模式与端口；创建游戏直接转场，加入游戏先连服务器
+## 面板确认：写入启动上下文并进入 RoomShell；建服/连接由 SessionLayer 接管
 ## @side_effect
 func _on_confirmed(mode: LaunchContext.Mode, host: String, port_text: String) -> void:
-	GlobalRegistry.get_launch_context().mode = mode
+	var context: LaunchContext = GlobalRegistry.get_launch_context()
+	context.mode = mode
 	var port: int = port_text.strip_edges().to_int()
 	if mode == LaunchContext.Mode.CREATE:
-		GlobalRegistry.get_launch_context().server_port = port
-		GlobalTransition.change_scene_with_transition(GAME_SCENE)
-		return
-	var url: String = _build_url(host, port)
-	if not GlobalTransport.network_manager.url_connect(url):
-		GlobalConsole._print("菜单:Error:无法连接 %s" % url)
-		return
-	GlobalTransition.change_scene_with_transition(GAME_SCENE)
+		context.server_port = port
+		context.join_url = ""
+	if mode != LaunchContext.Mode.CREATE:
+		context.server_port = 0
+		context.join_url = _build_url(host, port)
+	GlobalTransition.change_scene_with_transition(ROOM_SHELL_SCENE)
 
 ## 拼接连接地址：主机已带端口则原样使用，缺协议前缀时补 ws://
 func _build_url(host: String, port: int) -> String:

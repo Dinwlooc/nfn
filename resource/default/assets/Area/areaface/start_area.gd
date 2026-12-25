@@ -5,6 +5,10 @@ extends Control
 ## 就绪：接线点击、显示手形光标并接入开局标志
 ## @side_effect
 func _ready() -> void:
+	var launch_context: LaunchContext = GlobalRegistry.get_launch_context()
+	if launch_context != null and launch_context.room_shell_hosted:
+		_stop_input()
+		return
 	gui_input.connect(_on_gui_input)
 	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_bind_game_start()

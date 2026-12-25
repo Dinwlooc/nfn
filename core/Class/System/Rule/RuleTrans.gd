@@ -3,6 +3,71 @@
 @abstract
 extends Object
 class_name RuleTrans
+## 按收件人投递计划：ItemSet 收件人、是否广播计数与显式阻断标记
+class DeliveryPlan:
+	extends RefCounted
+	## 可见性组合是否有定义
+	var valid: bool = false
+	## 是否为显式阻断（PRIVATE->PRIVATE）
+	var blocked: bool = false
+	## ItemSet 收件人（-1 不发送，0 广播，>0 单播 peer）
+	var item_recipient_peer: int = -1
+	## 是否向全部收件人广播 ItemCountSet
+	var broadcast_count: bool = false
+## 构造可见性投递计划（纯函数；隐藏区计数按公开处理，不分视角）
+## @pure
+static func build_delivery_plan(src_vis: Area.Visibility, tgt_vis: Area.Visibility, owner_peer_id: int) -> DeliveryPlan:
+	var plan: DeliveryPlan = DeliveryPlan.new()
+	match [src_vis, tgt_vis]:
+		[Area.Visibility.PUBLIC, Area.Visibility.PUBLIC]:
+			plan.valid = true
+			plan.item_recipient_peer = 0
+		[Area.Visibility.PUBLIC, Area.Visibility.PRIVATE]:
+			plan.valid = true
+			plan.item_recipient_peer = owner_peer_id if owner_peer_id > 0 else -1
+			plan.broadcast_count = true
+		[Area.Visibility.PUBLIC, Area.Visibility.INVISIBLE]:
+			plan.valid = true
+			plan.item_recipient_peer = 0
+		[Area.Visibility.PRIVATE, Area.Visibility.PUBLIC]:
+			plan.valid = true
+			plan.item_recipient_peer = 0
+		[Area.Visibility.PRIVATE, Area.Visibility.PRIVATE]:
+			plan.valid = true
+			plan.blocked = true
+		[Area.Visibility.PRIVATE, Area.Visibility.INVISIBLE]:
+			plan.valid = true
+			plan.item_recipient_peer = owner_peer_id if owner_peer_id > 0 else -1
+			plan.broadcast_count = true
+		[Area.Visibility.INVISIBLE, Area.Visibility.PUBLIC]:
+			plan.valid = true
+			plan.item_recipient_peer = 0
+		[Area.Visibility.INVISIBLE, Area.Visibility.PRIVATE]:
+			plan.valid = true
+			plan.item_recipient_peer = owner_peer_id if owner_peer_id > 0 else -1
+			plan.broadcast_count = true
+		[Area.Visibility.INVISIBLE, Area.Visibility.INVISIBLE]:
+			plan.valid = true
+			plan.broadcast_count = true
+		_:
+			plan.valid = false
+	return plan
+## 解析玩家当前收件 peer：已绑定用户按稳定 user_id 经网络管理器反查当前 peer，未绑定回落 player.peer_id
+## @pure
+static func resolve_owner_peer_id(player: Player) -> int:
+	if player == null:
+		return -1
+	if player.owner_user_id > 0:
+		var manager: NetworkManager = GlobalTransport.network_manager
+		if manager == null:
+			return -1
+		var resolved_peer: int = manager.get_peer_id_by_user(player.owner_user_id)
+		if resolved_peer <= 0:
+			return -1
+		return resolved_peer
+	if player.peer_id > 0:
+		return player.peer_id
+	return -1
 
 ## 发送区域卡牌数量变化通知（不传输具体卡牌包）
 ## @atomic
@@ -168,7 +233,18 @@ static func _distribute_item_request(
 ) -> void:
 	var src_vis: Area.Visibility = source_area.visibility if source_area else Area.Visibility.PUBLIC
 	var tgt_vis: Area.Visibility = target_area.visibility
-
+	var private_owner_peer: int = 0
+	if tgt_vis == Area.Visibility.PRIVATE:
+		private_owner_peer = resolve_owner_peer_id(target_area.player)
+	elif src_vis == Area.Visibility.PRIVATE:
+		private_owner_peer = resolve_owner_peer_id(source_area.player)
+	var plan: DeliveryPlan = build_delivery_plan(src_vis, tgt_vis, private_owner_peer)
+	if not plan.valid:
+		push_error("RuleTrans: unknown visibility combination")
+		return
+	if plan.blocked:
+		push_error("RuleTrans: PRIVATE->PRIVATE not implemented, please handle manually")
+		return
 	var make_item_set: Callable = func() -> RenderRequest.ItemSet:
 		var req: RenderRequest.ItemSet = RenderRequest.ItemSet.new(
 			target_area_name, event_type, new_items,
@@ -176,7 +252,6 @@ static func _distribute_item_request(
 		)
 		req.set_custom_params(custom_params)
 		return req
-
 	var make_item_count_set: Callable = func() -> RenderRequest.ItemCountSet:
 		var req: RenderRequest.ItemCountSet = RenderRequest.ItemCountSet.new(
 			target_area_name, new_items.size(), event_type,
@@ -184,33 +259,10 @@ static func _distribute_item_request(
 		)
 		req.set_custom_params(custom_params)
 		return req
-
-	match [src_vis, tgt_vis]:
-		[Area.Visibility.PUBLIC, Area.Visibility.PUBLIC]:
-			make_item_set.call().send_to_player(MultiplayerPeer.TARGET_PEER_BROADCAST)
-		[Area.Visibility.PUBLIC, Area.Visibility.PRIVATE]:
-			make_item_set.call().send_to_player(MultiplayerPeer.TARGET_PEER_BROADCAST)
-		[Area.Visibility.PUBLIC, Area.Visibility.INVISIBLE]:
-			make_item_set.call().send_to_player(MultiplayerPeer.TARGET_PEER_BROADCAST)
-		[Area.Visibility.PRIVATE, Area.Visibility.PUBLIC]:
-			make_item_set.call().send_to_player(MultiplayerPeer.TARGET_PEER_BROADCAST)
-		[Area.Visibility.PRIVATE, Area.Visibility.PRIVATE]:
-			push_error("RuleTrans: PRIVATE->PRIVATE not implemented, please handle manually")
-			return
-		[Area.Visibility.PRIVATE, Area.Visibility.INVISIBLE]:
-			var owner_peer: int = source_area.player.peer_id
-			make_item_set.call().send_to_player(owner_peer)
-			make_item_count_set.call().send_to_player(-owner_peer)
-		[Area.Visibility.INVISIBLE, Area.Visibility.PUBLIC]:
-			make_item_set.call().send_to_player(MultiplayerPeer.TARGET_PEER_BROADCAST)
-		[Area.Visibility.INVISIBLE, Area.Visibility.PRIVATE]:
-			var owner_peer: int = target_area.player.peer_id
-			make_item_set.call().send_to_player(owner_peer)
-			make_item_count_set.call().send_to_player(-owner_peer)
-		[Area.Visibility.INVISIBLE, Area.Visibility.INVISIBLE]:
-			make_item_count_set.call().send_to_player(MultiplayerPeer.TARGET_PEER_BROADCAST)
-		_:
-			push_error("RuleTrans: unknown visibility combination")
+	if plan.item_recipient_peer != -1:
+		make_item_set.call().send_to_player(plan.item_recipient_peer)
+	if plan.broadcast_count:
+		make_item_count_set.call().send_to_player(MultiplayerPeer.TARGET_PEER_BROADCAST)
 
 ## 发送宿主 Buff 从属更新（节点1固定发送入口，节点2接入 BuffUpdate 请求）
 static func send_buff_update(game_state: GameState, host_item: Item) -> void:
@@ -228,7 +280,7 @@ static func send_buff_update(game_state: GameState, host_item: Item) -> void:
 			target_area_name = card.area_name
 		target_player_id = card.area_player_id if card.area_player_id != 0 else RenderRequest.PUBLIC_AREA_PLAYER_ID
 		if card.area_name == RenderArea.DefaultArea.HAND and card.player:
-			owner_peer_id = card.player.peer_id
+			owner_peer_id = resolve_owner_peer_id(card.player)
 	var event_type: RenderRequest.BuffUpdate.EventType = RenderRequest.BuffUpdate.EventType.UPDATE
 	if packs.is_empty():
 		event_type = RenderRequest.BuffUpdate.EventType.CLEAR
@@ -241,6 +293,8 @@ static func send_buff_update(game_state: GameState, host_item: Item) -> void:
 	)
 	if owner_peer_id > 0:
 		request.send_to_player(owner_peer_id)
+		return
+	if owner_peer_id < 0:
 		return
 	request.send_to_player(MultiplayerPeer.TARGET_PEER_BROADCAST)
 

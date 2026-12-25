@@ -15,6 +15,7 @@ func _init() -> void:
 	transport = Transport.new(self, network_manager)
 ## 接线多人环境与控制台命令
 func _ready() -> void:
+	network_manager.bind_host(self)
 	network_manager.set_multiplayer(multiplayer)
 	GlobalConsole.c_connect_to.connect(_on_c_connect_to)
 	GlobalConsole.c_close.connect(_on_c_close)
@@ -31,17 +32,28 @@ func send_render_request(peer_id: int, request: RenderRequest) -> void:
 ## 上传操作请求，转发到传输服务 @delegates(transport.upload_operation_request)
 func upload_operation_request(op: OperationRequest) -> void:
 	transport.upload_operation_request(op)
-## 启动本地服务器，转发到传输服务 @delegates(transport.start_server)
-func start_server(port: int = 0) -> void:
-	transport.start_server(port)
-## RPC 入口：远端渲染请求交给传输服务分发 @delegates(transport.handle_render_request)
+## 启动本地服务器，转发到传输服务并返回建服成败 @delegates(transport.start_server)
+func start_server(port: int = 0) -> bool:
+	return transport.start_server(port)
+## RPC 入口：远端渲染请求交给传输服务分发（附发送者 id，供会话网关校验） @delegates(transport.handle_render_request)
 @rpc("authority", "call_local", "reliable")
 func receive_render_request(serialized_request: PackedByteArray) -> void:
-	transport.handle_render_request(serialized_request)
+	transport.handle_render_request(serialized_request, multiplayer.get_remote_sender_id())
 ## RPC 入口：远端操作请求交给传输服务分发 @delegates(transport.handle_operation_request)
 @rpc("any_peer", "call_local", "reliable")
 func receive_operation_request(data: PackedByteArray) -> void:
 	transport.handle_operation_request(data)
+## RPC 入口：远端握手请求交给网络管理器处理（本机回环发送者按 peer 1 处理）
+@rpc("any_peer", "call_local", "reliable")
+func receive_handshake_request(data: PackedByteArray) -> void:
+	var sender_peer_id: int = multiplayer.get_remote_sender_id()
+	if sender_peer_id == 0:
+		sender_peer_id = 1
+	network_manager.handle_handshake_request(data, sender_peer_id)
+## RPC 入口：服务器握手应答交给网络管理器处理
+@rpc("authority", "call_local", "reliable")
+func receive_handshake_ack(data: PackedByteArray) -> void:
+	network_manager.handle_handshake_ack(data)
 #==private methods==
 ## 控制台命令：连接到指定 URL @delegates(transport.connect_to)
 func _on_c_connect_to(new_url: String) -> void:

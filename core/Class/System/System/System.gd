@@ -23,14 +23,23 @@ func _ready() -> void:
 	trigger_manager.initialize(self)
 	signal_connect_test()
 	game_state.load_cards()
-	GlobalConsole.c_close.connect(signal_disconnect_test)
-	call_deferred(&"start_server")
-
-## 启动服务器并接管用户表
-## @side_effect
-func start_server() -> void:
-	transport.start_server(GlobalRegistry.get_launch_context().server_port)
+	if not GlobalConsole.c_close.is_connected(signal_disconnect_test):
+		GlobalConsole.c_close.connect(signal_disconnect_test)
 	game_state.users = transport.network_manager.users
+	transport.session_gateway = operation_handler.session_gateway
+	operation_handler.resolve_user_id = transport.network_manager.get_user_id_by_peer
+	if not transport.network_manager.session_established.is_connected(_on_session_established):
+		transport.network_manager.session_established.connect(_on_session_established)
+## 会话建立回调：清除该用户的客户端序号记录，允许重连/新会话从 1 重新计数
+## @signal_listener
+func _on_session_established(user_id: int, _is_local: bool) -> void:
+	operation_handler.session_gateway.reset_client_seq(user_id)
+## 退出场景树：释放触发器并与控制台/会话信号成对断开，避免重入残留
+func _exit_tree() -> void:
+	trigger_manager.clear()
+	signal_disconnect_test()
+	if transport.network_manager.session_established.is_connected(_on_session_established):
+		transport.network_manager.session_established.disconnect(_on_session_established)
 
 ## 按 2 帧节流驱动命令堆栈（帧控制节奏由架构裁定保留）
 func _process(_delta: float) -> void:
@@ -85,13 +94,21 @@ func _damage(hp_damage: int = 1, mp_damage: int = 1, player_id: int = 2) -> void
 
 ## 接入控制台调试指令
 func signal_connect_test():
-	GlobalConsole.c_start.connect(_start_game)
-	GlobalConsole.c_draw.connect(_draw_cards_test)
-	GlobalConsole.c_damage.connect(_damage)
+	if not GlobalConsole.c_start.is_connected(_start_game):
+		GlobalConsole.c_start.connect(_start_game)
+	if not GlobalConsole.c_draw.is_connected(_draw_cards_test):
+		GlobalConsole.c_draw.connect(_draw_cards_test)
+	if not GlobalConsole.c_damage.is_connected(_damage):
+		GlobalConsole.c_damage.connect(_damage)
 	GlobalConsole._print("System:调试模式已接入系统")
-
 ## 断开控制台调试指令
 func signal_disconnect_test():
-	GlobalConsole.c_start.disconnect(_start_game)
-	GlobalConsole.c_draw.disconnect(_draw_cards_test)
+	if GlobalConsole.c_start.is_connected(_start_game):
+		GlobalConsole.c_start.disconnect(_start_game)
+	if GlobalConsole.c_draw.is_connected(_draw_cards_test):
+		GlobalConsole.c_draw.disconnect(_draw_cards_test)
+	if GlobalConsole.c_damage.is_connected(_damage):
+		GlobalConsole.c_damage.disconnect(_damage)
+	if GlobalConsole.c_close.is_connected(signal_disconnect_test):
+		GlobalConsole.c_close.disconnect(signal_disconnect_test)
 	GlobalConsole._print("System:调试模式已断离系统")
