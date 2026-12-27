@@ -92,10 +92,13 @@ func timeout(_game_state: GameState, command_bus: CommandBus) -> void:
 ## @override @hook @no_escape @side_effect
 func process_operation_request(request: OperationRequest, game_state: GameState, command_bus: CommandBus) -> void:
 	if is_ended or is_paused or _is_locked:
+		request.cancel()
 		return
 	match request.get_operation_name():
 		&"play_card":
 			_process_play_card_request(request as ItemsOperation, game_state, command_bus)
+		&"abandon_response":
+			request.complete()
 		_:
 			GlobalConsole._print(["濒死阶段：不支持的操作类型", request.get_operation_name()])
 			request.cancel()

@@ -66,6 +66,10 @@ func _init(new_player_id:int = RenderContext.PUBLIC_PLAYER_ID) -> void:
 func process_request(request: RenderRequest) -> void:
 	if request is RenderRequest.ItemSet:
 		_process_item_set(request as RenderRequest.ItemSet)
+	if request is RenderRequest.ItemCountSet:
+		_process_item_count_set(request as RenderRequest.ItemCountSet)
+	if request is RenderRequest.ItemRemoveSet:
+		_process_item_remove(request as RenderRequest.ItemRemoveSet)
 	if request is RenderRequest.BuffUpdate:
 		_process_buff_update(request as RenderRequest.BuffUpdate)
 
@@ -115,10 +119,14 @@ func get_area_name()->StringName:
 
 ## 请求外部执行渲染
 func render_update(render_event:RenderEvent = RenderEvent.NULL_EVENT) -> void:
+	if render_context != null and render_context.silent_apply:
+		return
 	render_requested.emit(render_event)
 
 ## 请求外部执行补间渲染
 func tween_update(render_event:RenderEvent = RenderEvent.NULL_EVENT) -> void:
+	if render_context != null and render_context.silent_apply:
+		return
 	tween_requested.emit(render_event)
 
 ## 绑定渲染上下文
@@ -151,6 +159,10 @@ func _process_item_set(_item_set: RenderRequest.ItemSet) -> void:
 
 ## 处理计数设置请求（基类不处理，由子类覆写）
 func _process_item_count_set(_item_count_set: RenderRequest.ItemCountSet) -> void:
+	pass
+## 处理公开区域移除请求（基类不处理，由持有物品池的子类覆写）
+## @hook
+func _process_item_remove(_item_remove: RenderRequest.ItemRemoveSet) -> void:
 	pass
 
 ## 连接渲染项的选中/拖拽/悬停信号

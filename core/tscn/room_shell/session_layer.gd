@@ -1,21 +1,49 @@
-## 房间会话层：接管 Listen Server 启停、连接握手与房间解散，是房间外壳唯一的网络权威入口。
+## 房间会话层：接管 Listen Server 启停、连接握手、房间态权威与正式开局，是房间外壳唯一的网络权威入口。
 extends Node
 
 ## 主菜单场景路径
 const MENU_SCENE: String = "res://core/tscn/meum/main_meum.tscn"
+## 房间协议序列化路由脚本（预加载常量；无头模式不依赖全局类缓存）
+const RoomProtocolSerializerScript: Script = preload("res://core/Class/Transport/Serializer/RoomProtocolSerializer.gd")
+## 房间规则纯函数脚本
+const RoomRulesScript: Script = preload("res://core/Class/Shared/RoomRules/RoomRules.gd")
+## 房间请求数据脚本
+const RoomRequestDataScript: Script = preload("res://core/Class/Shared/RoomRules/RoomRequestData.gd")
+## 房间通知数据脚本
+const RoomNoticeDataScript: Script = preload("res://core/Class/Shared/RoomRules/RoomNoticeData.gd")
+## 快照线协议编解码器脚本（预加载常量；无头模式不依赖全局类缓存）
+const SnapshotSerializerScript: Script = preload("res://core/Class/Transport/Serializer/SnapshotSerializer.gd")
+## 席位控制者类型枚举脚本
+const RoomSeatDataScript: Script = preload("res://core/Class/Shared/RoomRules/RoomSeatData.gd")
+## 重建期增量缓冲上限（超出判 gap 并中止重建）
+const REBUILD_BUFFER_LIMIT: int = 256
 
 ## 房间就绪（CREATE 建服成功或 JOIN 握手成功）
 ## @emitter
 signal room_ready(mode: LaunchContext.Mode)
 ## 房间关闭（离开、解散、断开或失败），reason 为原因码/错误码
 ## @emitter
-## 当前进入模式（CREATE 房主 / JOIN 客户端）
-## @pure
-func get_mode() -> LaunchContext.Mode:
-	return _mode
 signal room_closed(reason: StringName)
+## 房间态变化（服务端权威或客户端收到的广播）
+## @emitter
+signal room_state_changed(state: Variant)
+## 操作被拒/房间提示
+## @emitter
+signal room_notice_shown(error_code: StringName, text: String)
+## 正式开局数据已到达（房主装配内核，客户端切对局视图）
+## @emitter
+signal match_started(data: Variant)
+## 服务器侧收到客户端快照请求（由房间外壳为对应用户抓取并单播全量快照）
+## @emitter
+signal snapshot_requested(user_id: int)
+## 对局中重连/中途加入后请求房主按 user_id 重绑玩家 peer 与操作校验映射
+## @emitter
+signal player_rebind_requested(user_id: int, peer_id: int)
+## 原子控制权切换完成校验后通知房主系统层切换纪元、映射与响应权
+## @emitter
+signal control_switch_requested(owner_user_id: int, new_peer_id: int)
 
-## 进入模式
+## 当前进入模式
 var _mode: LaunchContext.Mode = LaunchContext.Mode.CREATE
 ## 是否已进入关闭流程（防重入/重复发信号）
 var _closing: bool = false
@@ -23,41 +51,106 @@ var _closing: bool = false
 var last_error_code: StringName = &""
 ## 最近一次用户可见错误文案（含原因码）
 var last_error_text: String = ""
+## 最近一次房间操作提示错误码
+var last_notice_code: StringName = &""
+## 最近一次房间操作提示文案
+var last_notice_text: String = ""
+## 房间态权威数据（服务端为权威，客户端为最近广播副本）
+var room_state: Variant = null
+## 本端稳定用户 id
+var self_user_id: int = 0
+## 最近一次对局 id
+var match_id: int = 0
+## 最近一次已应用的房间态修订号
+var _last_state_revision: int = -1
+## 最近一次已应用的开局 id（防重复装配）
+var _applied_match_id: int = 0
+## 服务端当前对局开局数据（对局开始至回房/关闭期间有效；null 表示无进行中对局）
+var _active_start_data: Variant = null
+## 服务端维护的 peer_id → user_id（断线时反查成员）
+var _peer_user_ids: Dictionary[int, int] = {}
+## 重建 MatchSlot 回调：由房间外壳提供，返回新建后的 RenderControl
+var rebuild_slot_callback: Callable
+## 是否处于静默重建期（期间渲染包进入缓冲而不转发）
+var _match_rebuild_active: bool = false
+## 快照重发请求计数（重建失败或缓冲溢出时递增；供夹具与排查观测）
+var snapshot_resend_count: int = 0
+## 重建期已应用的全量快照
+var _rebuild_snapshot: Variant = null
+## 重建期缓存的增量渲染请求
+var _rebuild_buffer: Array[RenderRequest] = []
+## 重建期已缓存增量的 render_seq 集合（去重）
+var _rebuild_buffer_seqs: Dictionary[int, bool] = {}
 
-## 兜底清理：节点离树时断开全部网络管理器信号
+## 注册为房间 RPC 入口
+func _enter_tree() -> void:
+	GlobalTransport.room_endpoint = self
+	if not GlobalTransport.transport.render_request_received.is_connected(_on_render_request_received):
+		GlobalTransport.transport.render_request_received.connect(_on_render_request_received)
+## 兜底清理：节点离树时断开全部网络管理器信号并注销入口
 func _exit_tree() -> void:
 	_disconnect_network_signals()
-
+	if GlobalTransport.transport.render_request_received.is_connected(_on_render_request_received):
+		GlobalTransport.transport.render_request_received.disconnect(_on_render_request_received)
+	if GlobalTransport.room_endpoint == self:
+		GlobalTransport.room_endpoint = null
+## 当前进入模式（CREATE 房主 / JOIN 客户端）
+## @pure
+func get_mode() -> LaunchContext.Mode:
+	return _mode
+## 是否为房主（Listen Server 权威端）
+## @pure
+func is_host() -> bool:
+	return _mode == LaunchContext.Mode.CREATE
+## 读取最近一次房间态
+## @pure
+func get_room_state() -> Variant:
+	return room_state
+## 本端用户 id
+## @pure
+func get_self_user_id() -> int:
+	return self_user_id
 ## 读取启动上下文并启动房间会话：失败时显式记录错误并 emit room_closed
 ## @side_effect
 func start_from_launch_context() -> void:
 	_closing = false
 	last_error_code = &""
 	last_error_text = ""
+	last_notice_code = &""
+	last_notice_text = &""
+	room_state = null
+	self_user_id = 0
+	match_id = 0
+	_last_state_revision = -1
+	_applied_match_id = 0
+	_active_start_data = null
+	_peer_user_ids.clear()
 	var context: LaunchContext = GlobalRegistry.get_launch_context()
 	_mode = context.mode
+	var manager: NetworkManager = GlobalTransport.network_manager
+	_connect_signal(manager.session_established, _on_session_established)
 	if _mode == LaunchContext.Mode.CREATE:
+		_connect_signal(manager.peer_connected, _on_peer_connected)
+		_connect_signal(manager.peer_disconnected, _on_peer_disconnected)
+		_connect_signal(manager.connection_closed, _on_connection_closed)
 		if not GlobalTransport.start_server(context.server_port):
 			_emit_closed(&"server_start_failed")
 			return
-		var host_manager: NetworkManager = GlobalTransport.network_manager
-		_connect_signal(host_manager.connection_closed, _on_connection_closed)
 		room_ready.emit(_mode)
 		return
 	_join_room(context.join_url)
-
 ## 离开房间：关闭连接并通知房间外壳回主菜单（幂等）
 ## @side_effect
 func leave_room(reason: StringName = &"left") -> void:
 	if _closing:
 		return
 	_closing = true
+	_active_start_data = null
 	_disconnect_network_signals()
 	last_error_code = reason
 	GlobalTransport.network_manager.close()
 	room_closed.emit(reason)
-
-## 把原因码翻译为用户可见文案（含原因码）
+## 把关闭原因码翻译为用户可见文案（含原因码）
 ## @pure
 static func describe_reason(reason: StringName) -> String:
 	match reason:
@@ -75,11 +168,284 @@ static func describe_reason(reason: StringName) -> String:
 			return "服务器断开连接（server_disconnected）"
 		&"host_disconnected":
 			return "房主已离开，房间已解散（host_disconnected）"
+		&"kicked":
+			return "你已被房主移出房间（kicked）"
 		&"left":
 			return "已退出房间（left）"
 		_:
 			return "房间已关闭（%s）" % String(reason)
+## 把房间操作拒绝码翻译为提示文案
+## @pure
+static func describe_request_error(code: StringName) -> String:
+	match code:
+		&"not_host":
+			return "只有房主可以执行该操作（not_host）"
+		&"not_ready":
+			return "仍有玩家未准备（not_ready）"
+		&"too_few_seats":
+			return "席位不足，至少需要 2 席（too_few_seats）"
+		&"no_free_seat":
+			return "没有空余席位（no_free_seat）"
+		&"not_seated":
+			return "当前未入座（not_seated）"
+		&"not_spectator":
+			return "当前不在观战席（not_spectator）"
+		&"host_cannot_leave_seat":
+			return "房主不能离开席位（host_cannot_leave_seat）"
+		&"cannot_remove_host":
+			return "不能移除房主（cannot_remove_host）"
+		&"cannot_kick_host":
+			return "不能踢出房主（cannot_kick_host）"
+		&"unknown_user":
+			return "目标用户不存在（unknown_user）"
+		&"seat_count_invalid":
+			return "席位数必须在 2 到 8 之间且不能少于已占席位（seat_count_invalid）"
+		&"seat_not_found":
+			return "席位不存在（seat_not_found）"
+		&"not_ai_seat":
+			return "该席位不是 AI 席（not_ai_seat）"
+		&"invalid_teams":
+			return "启用队伍至少需要 2 支（invalid_teams）"
+		&"team_mode_disabled":
+			return "当前未启用团队战（team_mode_disabled）"
+		&"invalid_team":
+			return "目标队伍未启用（invalid_team）"
+		&"forbidden":
+			return "无权执行该操作（forbidden）"
+		&"invalid_arrangement":
+			return "排座模式无效（invalid_arrangement）"
+		&"invalid_nickname":
+			return "昵称长度必须为 1 到 32 个字符（invalid_nickname）"
+		&"team_invalid":
+			return "队伍配置不满足开局条件（team_invalid）"
+		&"unknown_action":
+			return "未知房间操作（unknown_action）"
+		_:
+			return "操作被拒绝（%s）" % String(code)
+## 原子切换席位控制者（M2b-1 单入口）：校验三态与在线、写席位、通知系统层并广播房间态
+## @side_effect
+func switch_seat_controller(seat_index: int, controller_user_id: int, controller_kind: int) -> StringName:
+	if _closing or _mode != LaunchContext.Mode.CREATE or room_state == null:
+		return &"not_room_ready"
+	var new_peer_id: int = -1
+	if controller_kind != RoomSeatDataScript.ControllerKind.SERVER_AGENT and controller_user_id > 0:
+		new_peer_id = GlobalTransport.network_manager.get_peer_id_by_user(controller_user_id)
+		if new_peer_id <= 0:
+			return &"controller_offline"
+	var error_code: StringName = RoomRulesScript.set_seat_controller(room_state, seat_index, controller_user_id, controller_kind)
+	if error_code != &"":
+		return error_code
+	var owner_user_id: int = 0
+	for seat: Variant in room_state.seats:
+		if int(seat.seat_index) == seat_index:
+			owner_user_id = int(seat.owner_user_id)
+	control_switch_requested.emit(owner_user_id, new_peer_id)
+	_broadcast_state()
+	return &""
 
+## 提交房间操作请求：房主本地处理，客户端发往服务器
+## @side_effect
+func submit_request(request: Variant) -> StringName:
+	if _closing:
+		return &"closing"
+	if room_state == null:
+		if request.action != RoomRequestDataScript.REQUEST_SNAPSHOT:
+			return &"room_not_ready"
+	var manager: NetworkManager = GlobalTransport.network_manager
+	if manager.connection_state != NetworkManager.ConnectionState.CONNECTED:
+		return &"not_connected"
+	if _mode == LaunchContext.Mode.CREATE:
+		return _process_request(self_user_id, request)
+	var data: PackedByteArray = RoomProtocolSerializerScript.serialize(request)
+	GlobalTransport.rpc_id(1, &"receive_room_request", data)
+	return &""
+## 请求设置自身准备状态
+func request_set_ready(ready: bool) -> StringName:
+	var request: Variant = RoomRequestDataScript.new()
+	request.action = RoomRequestDataScript.SET_READY
+	request.enabled = ready
+	return submit_request(request)
+## 请求房主踢出目标用户
+func request_kick(target_user_id: int) -> StringName:
+	var request: Variant = RoomRequestDataScript.new()
+	request.action = RoomRequestDataScript.KICK
+	request.target_user_id = target_user_id
+	return submit_request(request)
+## 请求房主设置席位数
+func request_set_seat_count(count: int) -> StringName:
+	var request: Variant = RoomRequestDataScript.new()
+	request.action = RoomRequestDataScript.SET_SEAT_COUNT
+	request.value_int = count
+	return submit_request(request)
+## 请求修改自身昵称
+func request_set_nickname(nickname: String) -> StringName:
+	var request: Variant = RoomRequestDataScript.new()
+	request.action = RoomRequestDataScript.SET_NICKNAME
+	request.value_text = nickname
+	return submit_request(request)
+## 请求房主添加 AI 席
+func request_add_ai() -> StringName:
+	var request: Variant = RoomRequestDataScript.new()
+	request.action = RoomRequestDataScript.ADD_AI
+	return submit_request(request)
+## 请求房主移除指定 AI 席
+func request_remove_ai(seat_index: int) -> StringName:
+	var request: Variant = RoomRequestDataScript.new()
+	request.action = RoomRequestDataScript.REMOVE_AI
+	request.seat_index = seat_index
+	return submit_request(request)
+## 请求房主开关团队战
+func request_set_team_mode(enabled: bool) -> StringName:
+	var request: Variant = RoomRequestDataScript.new()
+	request.action = RoomRequestDataScript.SET_TEAM_MODE
+	request.team_mode = enabled
+	return submit_request(request)
+## 请求房主设置启用队伍列表
+func request_set_team_config(enabled_team_ids: PackedInt32Array) -> StringName:
+	var request: Variant = RoomRequestDataScript.new()
+	request.action = RoomRequestDataScript.SET_TEAM_CONFIG
+	request.enabled_team_ids = enabled_team_ids
+	return submit_request(request)
+## 请求设置指定席位阵营
+func request_set_team(seat_index: int, team_id: int) -> StringName:
+	var request: Variant = RoomRequestDataScript.new()
+	request.action = RoomRequestDataScript.SET_TEAM
+	request.seat_index = seat_index
+	request.team_id = team_id
+	return submit_request(request)
+## 请求房主设置排座模式
+func request_set_arrangement(mode: int) -> StringName:
+	var request: Variant = RoomRequestDataScript.new()
+	request.action = RoomRequestDataScript.SET_ARRANGEMENT
+	request.arrangement_mode = mode
+	return submit_request(request)
+## 请求自身进入观战
+func request_spectate() -> StringName:
+	var request: Variant = RoomRequestDataScript.new()
+	request.action = RoomRequestDataScript.SPECTATE
+	return submit_request(request)
+## 请求自身从观战入座
+func request_take_seat() -> StringName:
+	var request: Variant = RoomRequestDataScript.new()
+	request.action = RoomRequestDataScript.TAKE_SEAT
+	return submit_request(request)
+## 请求房主正式开局（seed_value 为 0 时由服务端随机取种子）
+func request_start_match(seed_value: int = 0) -> StringName:
+	var request: Variant = RoomRequestDataScript.new()
+	request.action = RoomRequestDataScript.START_MATCH
+	request.value_int = seed_value
+	return submit_request(request)
+## 请求服务器为本人下发当前对局的全量快照（静默重建通道入口）
+func request_match_snapshot() -> StringName:
+	var request: Variant = RoomRequestDataScript.new()
+	request.action = RoomRequestDataScript.REQUEST_SNAPSHOT
+	request.value_int = match_id
+	return submit_request(request)
+## 开始静默重建期：清空缓冲与快照记录，期间渲染包不转发
+## @side_effect
+func begin_match_rebuild() -> void:
+	_clear_match_rebuild_state()
+	_match_rebuild_active = true
+## 中止静默重建期：丢弃缓冲与快照记录，恢复普通转发
+## @side_effect
+func abort_match_rebuild() -> void:
+	_clear_match_rebuild_state()
+## 通过房间外壳重建 MatchSlot，返回新 RenderControl（未注册回调返回 null）
+## @nullable_pure
+func rebuild_match_slot() -> RenderControl:
+	if not rebuild_slot_callback.is_valid():
+		return null
+	return rebuild_slot_callback.call() as RenderControl
+## 应用全量快照字节：解码校验后静默写入新 RenderControl；失败不半应用
+## @side_effect
+func apply_match_snapshot(payload: PackedByteArray) -> bool:
+	var snapshot: Variant = SnapshotSerializerScript.deserialize(payload)
+	if not _is_snapshot_current(snapshot):
+		return false
+	return _apply_decoded_snapshot(snapshot)
+## 应用已解码快照：静默写入当前 RenderControl 并记录为重建期快照
+## @side_effect
+func _apply_decoded_snapshot(snapshot: Variant) -> bool:
+	var render_control: RenderControl = _resolve_render_control()
+	if render_control == null:
+		return false
+	if not render_control.apply_snapshot_silent(snapshot):
+		return false
+	_rebuild_snapshot = snapshot
+	return true
+## 判定快照是否属于当前对局（协议已解码且 match_id 与本地/网关当前局一致）
+## @pure
+func _is_snapshot_current(snapshot: Variant) -> bool:
+	if snapshot == null:
+		return false
+	return int(snapshot.match_id) == match_id and int(snapshot.match_id) == GlobalTransport.transport.session_gateway.get_current_match_id()
+## 结束静默重建期：按 render_seq 升序重放大于快照游标的缓冲增量，返回重放条数（失败返回 -1）
+## @side_effect
+func finish_match_rebuild() -> int:
+	if _rebuild_snapshot == null:
+		_clear_match_rebuild_state()
+		return -1
+	var render_control: RenderControl = _resolve_render_control()
+	if render_control == null:
+		_clear_match_rebuild_state()
+		return -1
+	var snapshot_render_seq: int = int(_rebuild_snapshot.render_seq)
+	var sorted_requests: Array[RenderRequest] = _rebuild_buffer.duplicate()
+	sorted_requests.sort_custom(func(first: RenderRequest, second: RenderRequest) -> bool: return first.render_seq < second.render_seq)
+	var applied_count: int = 0
+	for request: RenderRequest in sorted_requests:
+		if request.render_seq <= snapshot_render_seq:
+			continue
+		render_control.play_delta_silent(request)
+		applied_count += 1
+	_clear_match_rebuild_state()
+	return applied_count
+## 服务器处理远端房间请求（由 GlobalTransport RPC 调用）
+## @side_effect
+func handle_remote_room_request(data: PackedByteArray, sender_peer_id: int) -> void:
+	if _closing or _mode != LaunchContext.Mode.CREATE or room_state == null:
+		return
+	var sender_user_id: int = GlobalTransport.network_manager.get_user_id_by_peer(sender_peer_id)
+	if sender_user_id <= 0:
+		return
+	var request: Variant = RoomProtocolSerializerScript.deserialize(data)
+	if request == null:
+		return
+	if request.get_class_name() != &"RoomRequestData":
+		return
+	_process_request(sender_user_id, request)
+## 客户端/房主收到房间态广播
+## @side_effect
+func handle_room_state(data: PackedByteArray) -> void:
+	var state: Variant = RoomProtocolSerializerScript.deserialize(data)
+	if state == null:
+		return
+	if state.get_class_name() != &"RoomStateData":
+		return
+	var revision: int = int(state.state_revision)
+	if revision <= _last_state_revision:
+		return
+	room_state = state
+	_last_state_revision = revision
+	room_state_changed.emit(room_state)
+## 收到房间通知（错误/踢出）
+## @side_effect
+func handle_room_notice(data: PackedByteArray) -> void:
+	var notice: Variant = RoomProtocolSerializerScript.deserialize(data)
+	if notice == null:
+		return
+	if notice.get_class_name() != &"RoomNoticeData":
+		return
+	_deliver_notice(notice)
+## 收到正式开局数据
+## @side_effect
+func handle_match_start(data: PackedByteArray) -> void:
+	var start_data: Variant = RoomProtocolSerializerScript.deserialize(data)
+	if start_data == null:
+		return
+	if start_data.get_class_name() != &"MatchStartData":
+		return
+	_apply_match_start(start_data)
 ## 建立加入连接：先挂信号再发起连接
 ## @side_effect
 func _join_room(url: String) -> void:
@@ -89,49 +455,308 @@ func _join_room(url: String) -> void:
 	_connect_signal(manager.connection_closed, _on_connection_closed)
 	if not manager.url_connect(url):
 		_emit_closed(&"connect_failed")
-
 ## 统一失败/关闭出口：只发一次 room_closed，并记录用户可见错误
 ## @side_effect
 func _emit_closed(reason: StringName) -> void:
 	if _closing:
 		return
 	_closing = true
+	_active_start_data = null
+	_clear_match_rebuild_state()
 	_disconnect_network_signals()
 	last_error_code = reason
 	last_error_text = describe_reason(reason)
 	room_closed.emit(reason)
+## 会话建立：记录本端身份、房主建默认房间态、新客户端入房并广播
+## @signal_listener
+func _on_session_established(user_id: int, is_local: bool) -> void:
+	if is_local:
+		self_user_id = user_id
+		if _mode == LaunchContext.Mode.CREATE and room_state == null:
+			var host_manager: NetworkManager = GlobalTransport.network_manager
+			var host_name: String = "Player%d" % user_id
+			if host_manager.users.has(user_id):
+				host_name = host_manager.users[user_id].name
+			room_state = RoomRulesScript.build_default_state(user_id, host_name, 2)
+			_last_state_revision = int(room_state.state_revision)
+		return
+	if _mode != LaunchContext.Mode.CREATE or room_state == null:
+		return
+	var manager: NetworkManager = GlobalTransport.network_manager
+	var user_name: String = "Player%d" % user_id
+	if manager.users.has(user_id):
+		user_name = manager.users[user_id].name
+	var active_match: bool = _active_start_data != null and match_id > 0
+	RoomRulesScript.join_user(room_state, user_id, user_name, active_match)
+	if active_match:
+		player_rebind_requested.emit(user_id, manager.get_peer_id_by_user(user_id))
+		call_deferred(&"_send_match_start_to_user", user_id)
+	_broadcast_state()
 
+## 向对局中重连/中途加入的用户补发当前 MatchStartData（在 ack 与 room_state 之后延迟执行）
+## @side_effect
+func _send_match_start_to_user(user_id: int) -> void:
+	if _closing or _mode != LaunchContext.Mode.CREATE or _active_start_data == null:
+		return
+	var manager: NetworkManager = GlobalTransport.network_manager
+	var peer_id: int = manager.get_peer_id_by_user(user_id)
+	if peer_id <= 1:
+		return
+	var data: PackedByteArray = RoomProtocolSerializerScript.serialize(_active_start_data)
+	GlobalTransport.rpc_id(peer_id, &"receive_match_start", data)
+## 记录服务端 peer → user 映射
+## @signal_listener
+func _on_peer_connected(peer_id: int) -> void:
+	var user_id: int = GlobalTransport.network_manager.get_user_id_by_peer(peer_id)
+	if user_id <= 0:
+		return
+	_peer_user_ids[peer_id] = user_id
+## 对等体断开：移除成员并广播房间态
+## @signal_listener
+func _on_peer_disconnected(peer_id: int) -> void:
+	var user_id: int = _peer_user_ids.get(peer_id, 0)
+	_peer_user_ids.erase(peer_id)
+	if user_id <= 0 or _mode != LaunchContext.Mode.CREATE or room_state == null or _closing:
+		return
+	if _active_start_data != null:
+		player_rebind_requested.emit(user_id, -1)
+		return
+	var error_code: StringName = RoomRulesScript.remove_user(room_state, user_id)
+	if error_code != &"":
+		return
+	_broadcast_state()
 ## 加入连接与握手成功
 ## @signal_listener
 func _on_connection_succeeded() -> void:
 	if _closing or _mode != LaunchContext.Mode.JOIN:
 		return
 	room_ready.emit(_mode)
-
 ## 加入连接或握手失败
 ## @signal_listener
 func _on_connection_failed(error_code: StringName) -> void:
 	_emit_closed(error_code if error_code != &"" else &"connect_failed")
-
 ## 服务器断开（房主解散或连接关闭）
 ## @signal_listener
 func _on_connection_closed() -> void:
 	if _closing:
 		return
 	_emit_closed(&"host_disconnected")
-
+## 房主/服务端处理房间请求
+## @side_effect
+func _process_request(sender_user_id: int, request: Variant) -> StringName:
+	if _closing or room_state == null:
+		return &"closing"
+	if request.action == RoomRequestDataScript.REQUEST_SNAPSHOT:
+		snapshot_requested.emit(sender_user_id)
+		return &""
+	if request.action == RoomRequestDataScript.START_MATCH:
+		return _process_start_match(sender_user_id, request)
+	var error_code: StringName = _apply_action(sender_user_id, request)
+	if error_code != &"":
+		_send_notice(sender_user_id, &"request_result", error_code, "")
+		return error_code
+	_broadcast_state()
+	return &""
+## 应用单条房间操作（除开局外）
+## @side_effect
+func _apply_action(sender_user_id: int, request: Variant) -> StringName:
+	match request.action:
+		RoomRequestDataScript.SET_READY:
+			return RoomRulesScript.set_ready(room_state, sender_user_id, request.enabled)
+		RoomRequestDataScript.KICK:
+			var kick_error: StringName = RoomRulesScript.kick_user(room_state, sender_user_id, request.target_user_id)
+			if kick_error == &"":
+				_send_notice(request.target_user_id, &"kicked", &"kicked", "")
+			return kick_error
+		RoomRequestDataScript.SET_SEAT_COUNT:
+			return RoomRulesScript.set_seat_count(room_state, sender_user_id, request.value_int)
+		RoomRequestDataScript.SET_NICKNAME:
+			return RoomRulesScript.set_nickname(room_state, sender_user_id, request.value_text)
+		RoomRequestDataScript.ADD_AI:
+			return RoomRulesScript.add_ai_seat(room_state, sender_user_id)
+		RoomRequestDataScript.REMOVE_AI:
+			return RoomRulesScript.remove_ai_seat(room_state, sender_user_id, request.seat_index)
+		RoomRequestDataScript.SET_TEAM_MODE:
+			return RoomRulesScript.set_team_mode(room_state, sender_user_id, request.team_mode)
+		RoomRequestDataScript.SET_TEAM_CONFIG:
+			return RoomRulesScript.set_team_config(room_state, sender_user_id, request.enabled_team_ids)
+		RoomRequestDataScript.SET_TEAM:
+			return RoomRulesScript.set_seat_team(room_state, sender_user_id, int(room_state.host_user_id), request.seat_index, request.team_id)
+		RoomRequestDataScript.SET_ARRANGEMENT:
+			return RoomRulesScript.set_arrangement_mode(room_state, sender_user_id, request.arrangement_mode)
+		RoomRequestDataScript.SPECTATE:
+			return RoomRulesScript.spectate(room_state, sender_user_id)
+		RoomRequestDataScript.TAKE_SEAT:
+			return RoomRulesScript.take_seat(room_state, sender_user_id)
+		_:
+			return &"unknown_action"
+## 处理正式开局请求：校验、补足首发 AI、排座、广播并本地应用
+## @side_effect
+func _process_start_match(sender_user_id: int, request: Variant) -> StringName:
+	if sender_user_id != int(room_state.host_user_id):
+		_send_notice(sender_user_id, &"request_result", &"not_host", "")
+		return &"not_host"
+	var candidate: Variant = RoomProtocolSerializerScript.deserialize(RoomProtocolSerializerScript.serialize(room_state))
+	if candidate == null:
+		_send_notice(sender_user_id, &"request_result", &"state_clone_failed", "")
+		return &"state_clone_failed"
+	RoomRulesScript.ensure_min_start_seats(candidate)
+	var validation: StringName = RoomRulesScript.validate_for_start(candidate, sender_user_id)
+	if validation != &"":
+		_send_notice(sender_user_id, &"request_result", validation, "")
+		return validation
+	var next_match_id: int = match_id + 1
+	var seed_value: int = int(request.value_int)
+	if seed_value == 0:
+		seed_value = randi()
+	var start_data: Variant = RoomRulesScript.build_start_data(candidate, sender_user_id, seed_value, next_match_id)
+	_active_start_data = start_data
+	room_state = candidate
+	match_id = next_match_id
+	_broadcast_state()
+	var data: PackedByteArray = RoomProtocolSerializerScript.serialize(start_data)
+	GlobalTransport.rpc_id(0, &"receive_match_start", data)
+	_apply_match_start(start_data)
+	return &""
+## 应用开局数据（幂等）：同步网关对局标识并通知房间外壳
+## @side_effect
+func _apply_match_start(start_data: Variant) -> void:
+	var start_id: int = int(start_data.match_id)
+	if start_id <= _applied_match_id:
+		return
+	_applied_match_id = start_id
+	match_id = start_id
+	_clear_match_rebuild_state()
+	GlobalTransport.transport.apply_remote_match_start(start_id)
+	match_started.emit(start_data)
+## 渲染请求唯一入口：快照触发静默重建，重建期增量入缓冲，平时交给当前 RenderControl
+## @signal_listener
+func _on_render_request_received(request: RenderRequest) -> void:
+	if request == null:
+		return
+	if request is RenderRequest.SnapshotApply:
+		if _mode == LaunchContext.Mode.CREATE:
+			return
+		_apply_snapshot_request(request as RenderRequest.SnapshotApply)
+		return
+	if _match_rebuild_active:
+		_buffer_rebuild_request(request)
+		return
+	var render_control: RenderControl = _resolve_render_control()
+	if render_control != null:
+		render_control.enqueue_render_request(request)
+## 处理快照应用请求：重建 MatchSlot → 静默应用快照 → 重放缓冲；任一步失败则中止并请求重发
+## @side_effect
+func _apply_snapshot_request(snapshot_request: RenderRequest.SnapshotApply) -> void:
+	var snapshot: Variant = SnapshotSerializerScript.deserialize(snapshot_request.payload)
+	if not _is_snapshot_current(snapshot):
+		return
+	begin_match_rebuild()
+	if rebuild_match_slot() == null:
+		abort_match_rebuild()
+		_request_snapshot_resend()
+		return
+	if not _apply_decoded_snapshot(snapshot):
+		abort_match_rebuild()
+		_request_snapshot_resend()
+		return
+	finish_match_rebuild()
+## 缓存重建期增量：丢弃已被快照覆盖或重复的包，超上限中止重建并请求重发快照（snapshot_resend_count 计数）
+## @side_effect
+func _buffer_rebuild_request(request: RenderRequest) -> void:
+	if _rebuild_snapshot != null and request.render_seq <= int(_rebuild_snapshot.render_seq):
+		return
+	if _rebuild_buffer_seqs.has(request.render_seq):
+		return
+	if _rebuild_buffer.size() >= REBUILD_BUFFER_LIMIT:
+		abort_match_rebuild()
+		_request_snapshot_resend()
+		return
+	_rebuild_buffer.append(request)
+	_rebuild_buffer_seqs[request.render_seq] = true
+## 请求重发快照并计数（重建失败或缓冲溢出出口）
+## @side_effect
+func _request_snapshot_resend() -> void:
+	snapshot_resend_count += 1
+	request_match_snapshot()
+## 取当前注册的 RenderControl（新建槽就绪后为最新实例）
+## @nullable_pure
+func _resolve_render_control() -> RenderControl:
+	return GlobalRegistry.get_singleton(GlobalRegistry.RENDER_CONTROL_TYPE) as RenderControl
+## 清空重建期状态（缓冲、去重集合与快照记录）
+## @side_effect
+func _clear_match_rebuild_state() -> void:
+	_match_rebuild_active = false
+	_rebuild_snapshot = null
+	_rebuild_buffer.clear()
+	_rebuild_buffer_seqs.clear()
+## 广播房间态：修订号递增，先登记本地已见修订避免重复派发
+## @side_effect
+func _broadcast_state() -> void:
+	if room_state == null:
+		return
+	room_state.state_revision = int(room_state.state_revision) + 1
+	_last_state_revision = int(room_state.state_revision)
+	var data: PackedByteArray = RoomProtocolSerializerScript.serialize(room_state)
+	GlobalTransport.rpc_id(0, &"receive_room_state", data)
+	room_state_changed.emit(room_state)
+## 向指定用户发送通知（本端直接派发，远端经 RPC）
+## @side_effect
+func _send_notice(target_user_id: int, kind: StringName, error_code: StringName, text: String) -> void:
+	var notice: Variant = RoomNoticeDataScript.new()
+	notice.kind = kind
+	notice.user_id = self_user_id
+	notice.target_user_id = target_user_id
+	notice.error_code = error_code
+	notice.text = text
+	if target_user_id == self_user_id:
+		_deliver_notice(notice)
+		return
+	var peer_id: int = GlobalTransport.network_manager.get_peer_id_by_user(target_user_id)
+	if peer_id <= 0:
+		return
+	var data: PackedByteArray = RoomProtocolSerializerScript.serialize(notice)
+	GlobalTransport.rpc_id(peer_id, &"receive_room_notice", data)
+## 派发通知：踢出则关闭回菜单，其余作为操作提示
+## @side_effect
+func _deliver_notice(notice: Variant) -> void:
+	var target_id: int = int(notice.target_user_id)
+	if target_id != 0 and target_id != self_user_id:
+		return
+	last_notice_code = notice.error_code
+	last_notice_text = notice.text if not notice.text.is_empty() else describe_request_error(notice.error_code)
+	if notice.kind == &"kicked":
+		_close_by_kick()
+		return
+	room_notice_shown.emit(last_notice_code, last_notice_text)
+## 被房主踢出：关闭连接并回主菜单
+## @side_effect
+func _close_by_kick() -> void:
+	if _closing:
+		return
+	_closing = true
+	_disconnect_network_signals()
+	last_error_code = &"kicked"
+	last_error_text = describe_reason(&"kicked")
+	GlobalTransport.network_manager.close()
+	room_closed.emit(&"kicked")
 ## 成对连接网络管理器信号
 ## @side_effect
 func _connect_signal(signal_ref: Signal, callback: Callable) -> void:
 	if not signal_ref.is_connected(callback):
 		signal_ref.connect(callback)
-
 ## 成对断开全部网络管理器信号
 ## @side_effect
 func _disconnect_network_signals() -> void:
 	var manager: NetworkManager = GlobalTransport.network_manager
 	if manager == null:
 		return
+	if manager.session_established.is_connected(_on_session_established):
+		manager.session_established.disconnect(_on_session_established)
+	if manager.peer_connected.is_connected(_on_peer_connected):
+		manager.peer_connected.disconnect(_on_peer_connected)
+	if manager.peer_disconnected.is_connected(_on_peer_disconnected):
+		manager.peer_disconnected.disconnect(_on_peer_disconnected)
 	if manager.connection_succeeded.is_connected(_on_connection_succeeded):
 		manager.connection_succeeded.disconnect(_on_connection_succeeded)
 	if manager.connection_failed.is_connected(_on_connection_failed):

@@ -20,6 +20,20 @@ var main_stage: StagePack = null
 var temp_stage_stack: Array[StagePack] = []
 ## 是否已收到首个阶段渲染请求（渲染端统一的开局标志）
 var game_started: bool = false
+## 快照恢复的响应玩家 id 列表
+var responsive_player_ids: PackedInt32Array = PackedInt32Array()
+## 快照恢复的终局结算标记
+var is_settling: bool = false
+## 快照恢复的终局胜方 team_id 列表
+var winner_team_ids: PackedInt32Array = PackedInt32Array()
+## 快照恢复的终局平局标记
+var is_draw: bool = false
+## 快照恢复的主阶段索引
+var main_stage_index: int = -1
+## 快照恢复的主阶段名
+var main_stage_name: StringName = &""
+## 快照恢复的当前行动玩家 id
+var current_player_id: int = 0
 
 ## 拖拽信号
 signal dragging_started(item: RenderItem)
@@ -133,3 +147,34 @@ func _merge_pack(cached: StagePack, update_pack: StagePack) -> StagePack:
 	var result: StagePack = cached if cached else StagePack.new()
 	result.merge(update_pack)
 	return result
+
+## 快照静默应用时写入响应权、终局结果与主阶段元数据（不触发动画信号）
+## @side_effect
+func apply_snapshot_meta(responsive_ids: PackedInt32Array, settling: bool, winner_ids: PackedInt32Array, draw: bool, stage_index: int, stage_name: StringName, active_player_id: int) -> void:
+	responsive_player_ids = responsive_ids.duplicate()
+	is_settling = settling
+	winner_team_ids = winner_ids.duplicate()
+	is_draw = draw
+	main_stage_index = stage_index
+	main_stage_name = stage_name
+	current_player_id = active_player_id
+
+## 取快照恢复的响应玩家 id 列表
+## @pure
+func get_responsive_player_ids() -> PackedInt32Array:
+	return responsive_player_ids
+
+## 当前渲染态是否处于终局结算
+## @pure
+func is_match_settling() -> bool:
+	return is_settling
+
+## 取终局胜方 team_id 列表
+## @pure
+func get_winner_team_ids() -> PackedInt32Array:
+	return winner_team_ids
+
+## 终局是否平局
+## @pure
+func is_match_draw() -> bool:
+	return is_draw

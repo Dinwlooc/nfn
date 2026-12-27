@@ -268,6 +268,8 @@ func handle_handshake_ack(data: PackedByteArray) -> void:
 	user.peer_id = own_peer
 	users[ack.user_id] = user
 	_known_users[ack.user_id] = user
+	# 服务器主机固定为 peer 1 / user 1，供渲染请求来源反查稳定 user_id
+	_peer_users[1] = 1
 	if own_peer > 0:
 		_peer_users[own_peer] = ack.user_id
 	connection_state = ConnectionState.CONNECTED

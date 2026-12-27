@@ -34,6 +34,27 @@ enum RequestState { CANCELLED, COMPLETED }
 ## @internal
 func update_verification_mapping(peer_id: int, player_id: int) -> void:
 	_peer_player_map[peer_id] = player_id
+## 重连后重绑玩家校验映射：先删除旧 peer 映射，再把新 peer 指向同一玩家（防旧 peer 在途请求被受理）
+## @side_effect
+func rebind_player_peer(old_peer_id: int, new_peer_id: int, player_id: int) -> void:
+	if old_peer_id > 0 and old_peer_id != new_peer_id:
+		_peer_player_map.erase(old_peer_id)
+	if new_peer_id > 0:
+		_peer_player_map[new_peer_id] = player_id
+## 原子控制权切换后的映射与响应权处理：按值清空该玩家旧 peer 映射，绑定新 peer，取消未消费请求并保留响应权
+## @side_effect
+func apply_control_switch(player_id: int, new_peer_id: int) -> void:
+	var peer_keys: Array = _peer_player_map.keys()
+	for peer_key: int in peer_keys:
+		if _peer_player_map[peer_key] == player_id:
+			_peer_player_map.erase(peer_key)
+	if new_peer_id > 0:
+		_peer_player_map[new_peer_id] = player_id
+	if _pending_requests.has(player_id):
+		var current: OperationRequest = _pending_requests[player_id]
+		if current != _null_request:
+			_cleanup_request(player_id)
+		permissions_updated.emit(_get_responsive_player_ids())
 ## 注入会话网关（与传输层共用同一实例）
 ## @side_effect
 func set_session_gateway(gateway: Variant) -> void:
@@ -153,6 +174,11 @@ func _disable_player_response(player_id: int) -> void:
 	if request != _null_request:
 		_cleanup_request(player_id)
 	_pending_requests.erase(player_id)
+## 获取当前可响应的玩家 ID 列表（公开只读访问器，供快照等服务端读取）
+## @pure
+func get_responsive_player_ids() -> PackedInt32Array:
+	return _get_responsive_player_ids()
+
 ## 获取当前可响应的玩家 ID 列表
 ## @pure
 func _get_responsive_player_ids() -> PackedInt32Array:
@@ -166,16 +192,18 @@ func _get_responsive_player_ids() -> PackedInt32Array:
 ## @delegates(session_gateway.validate_packet)
 func _validate_session_packet(request: OperationRequest) -> StringName:
 	var sender_key: int = _resolve_sender_key(request)
+	if sender_key == 0:
+		return SessionGatewayScript.ERROR_UNKNOWN_SENDER
 	return session_gateway.validate_packet(sender_key, request.match_id, request.client_seq, request.control_epoch, request.source_player_id)
 ## 解析发送者稳定键：远端优先经 user_id 反查；NPC 用负玩家 id；回环/未知回落 peer id
 ## @pure
 func _resolve_sender_key(request: OperationRequest) -> int:
 	if request.source_peer_id < 0:
 		return -request.source_player_id
+	if request.source_peer_id <= 1:
+		return 1
 	if resolve_user_id.is_valid():
 		var resolved_user_id: int = resolve_user_id.call(request.source_peer_id)
 		if resolved_user_id > 0:
 			return resolved_user_id
-	if request.source_peer_id <= 1:
-		return 1
-	return request.source_peer_id
+	return 0

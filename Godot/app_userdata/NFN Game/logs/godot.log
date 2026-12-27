@@ -1,0 +1,127 @@
+Godot Engine v4.8.stable.mono.official.6b1d9928d - https://godotengine.org
+
+NetworkManager: 网络管理器初始化完成
+[godot_ai game_helper] registered mcp capture (debugger active=false, logger=true)
+ERROR: Condition "!actions.custom_samplers.has(function->arguments[j].tex_builtin)" is true. Continuing.
+   at: _dump_node_code (servers/rendering/shader_compiler.cpp:1346)
+   GDScript backtrace (most recent call first):
+       [0] _run (res://../.dsh/custom_tools/business/godot/_check_room_dual_client.gd:72)
+ERROR: Condition "!actions.custom_samplers.has(function->arguments[j].tex_builtin)" is true. Continuing.
+   at: _dump_node_code (servers/rendering/shader_compiler.cpp:1346)
+   GDScript backtrace (most recent call first):
+       [0] _run (res://../.dsh/custom_tools/business/godot/_check_room_dual_client.gd:72)
+ERROR: Condition "!actions.custom_samplers.has(function->arguments[j].tex_builtin)" is true. Continuing.
+   at: _dump_node_code (servers/rendering/shader_compiler.cpp:1346)
+   GDScript backtrace (most recent call first):
+       [0] _run (res://../.dsh/custom_tools/business/godot/_check_room_dual_client.gd:72)
+ERROR: Condition "!actions.custom_samplers.has(function->arguments[j].tex_builtin)" is true. Continuing.
+   at: _dump_node_code (servers/rendering/shader_compiler.cpp:1346)
+   GDScript backtrace (most recent call first):
+       [0] _run (res://../.dsh/custom_tools/business/godot/_check_room_dual_client.gd:72)
+ERROR: Condition "!actions.custom_samplers.has(function->arguments[j].tex_builtin)" is true. Continuing.
+   at: _dump_node_code (servers/rendering/shader_compiler.cpp:1346)
+   GDScript backtrace (most recent call first):
+       [0] _run (res://../.dsh/custom_tools/business/godot/_check_room_dual_client.gd:72)
+ERROR: Condition "!actions.custom_samplers.has(function->arguments[j].tex_builtin)" is true. Continuing.
+   at: _dump_node_code (servers/rendering/shader_compiler.cpp:1346)
+   GDScript backtrace (most recent call first):
+       [0] _run (res://../.dsh/custom_tools/business/godot/_check_room_dual_client.gd:72)
+ERROR: Condition "!actions.custom_samplers.has(function->arguments[j].tex_builtin)" is true. Continuing.
+   at: _dump_node_code (servers/rendering/shader_compiler.cpp:1346)
+   GDScript backtrace (most recent call first):
+       [0] _run (res://../.dsh/custom_tools/business/godot/_check_room_dual_client.gd:72)
+ERROR: Condition "!actions.custom_samplers.has(function->arguments[j].tex_builtin)" is true. Continuing.
+   at: _dump_node_code (servers/rendering/shader_compiler.cpp:1346)
+   GDScript backtrace (most recent call first):
+       [0] _run (res://../.dsh/custom_tools/business/godot/_check_room_dual_client.gd:72)
+ERROR: Condition "!actions.custom_samplers.has(function->arguments[j].tex_builtin)" is true. Continuing.
+   at: _dump_node_code (servers/rendering/shader_compiler.cpp:1346)
+   GDScript backtrace (most recent call first):
+       [0] change_scene_with_transition (res://core/Global/global_transition.gd:145)
+       [1] _emit_fade_completed (res://core/Global/global_transition.gd:118)
+       [2] _on_fade_tween_finished (res://core/Global/global_transition.gd:94)
+ERROR: Condition "!actions.custom_samplers.has(function->arguments[j].tex_builtin)" is true. Continuing.
+   at: _dump_node_code (servers/rendering/shader_compiler.cpp:1346)
+   GDScript backtrace (most recent call first):
+       [0] change_scene_with_transition (res://core/Global/global_transition.gd:145)
+       [1] _emit_fade_completed (res://core/Global/global_transition.gd:118)
+       [2] _on_fade_tween_finished (res://core/Global/global_transition.gd:94)
+ERROR: Condition "!actions.custom_samplers.has(function->arguments[j].tex_builtin)" is true. Continuing.
+   at: _dump_node_code (servers/rendering/shader_compiler.cpp:1346)
+   GDScript backtrace (most recent call first):
+       [0] change_scene_with_transition (res://core/Global/global_transition.gd:145)
+       [1] _emit_fade_completed (res://core/Global/global_transition.gd:118)
+       [2] _on_fade_tween_finished (res://core/Global/global_transition.gd:94)
+WARNING: OptimizedTranslation does not store the message texts to be translated.
+   at: _get_message_list (core/string/optimized_translation.cpp:331)
+   GDScript backtrace (most recent call first):
+       [0] _get_merged_translation (res://core/Global/global_config.gd:266)
+       [1] _has_translation (res://core/Global/global_config.gd:220)
+       [2] get_text (res://core/Global/global_config.gd:107)
+       [3] _refresh_display (res://resource/default/assets/Area/areaface/PlayerStatus/speed_badge.gd:62)
+       [4] _ready (res://resource/default/assets/Area/areaface/PlayerStatus/speed_badge.gd:31)
+       [5] _instantiate_idle_table (res://core/tscn/room_shell/room_shell.gd:204)
+       [6] _ready (res://core/tscn/room_shell/room_shell.gd:113)
+AI托管：按 CTRL 切换（渲染端，经 Agent 决策）
+WARNING: Can't change the size of a `SubViewport` with a `SubViewportContainer` parent that has `stretch` enabled. Set `SubViewportContainer.stretch` to `false` to allow changing the size manually.
+   at: _internal_set_size (scene/main/viewport.cpp:5680)
+   GDScript backtrace (most recent call first):
+       [0] _layout_table_frame (res://core/tscn/room_shell/room_shell.gd:228)
+       [1] _ready (res://core/tscn/room_shell/room_shell.gd:117)
+NetworkManager: 尝试连接到: ws://127.0.0.1:14398
+NetworkManager: 对等体已连接，等待握手，ID: 1
+NetworkManager: 握手成功
+WARNING: Can't change the size of a `SubViewport` with a `SubViewportContainer` parent that has `stretch` enabled. Set `SubViewportContainer.stretch` to `false` to allow changing the size manually.
+   at: _internal_set_size (scene/main/viewport.cpp:5680)
+   GDScript backtrace (most recent call first):
+       [0] _layout_table_frame (res://core/tscn/room_shell/room_shell.gd:228)
+       [1] _on_room_ready (res://core/tscn/room_shell/room_shell.gd:379)
+       [2] _on_connection_succeeded (res://core/tscn/room_shell/session_layer.gd:390)
+       [3] handle_handshake_RESULT client_nickname_and_ready_sync: PASS
+System:调试模式已接入系统
+System:正式开局事件已创建
+WARNING: Can't change the size of a `SubViewport` with a `SubViewportContainer` parent that has `stretch` enabled. Set `SubViewportContainer.stretch` to `false` to allow changing the size manually.
+   at: _internal_set_size (scene/main/viewport.cpp:5680)
+   GDScript backtrace (most recent call first):
+       [0] _start_view_tween (res://core/tscn/room_shell/room_shell.gd:279)
+       [1] set_view_mode (res://core/tscn/room_shell/room_shell.gd:178)
+       [2] _on_match_started (res://core/tscn/room_shell/room_shell.gd:426)
+       [3] _apply_match_start (res://core/tscn/room_shell/session_layer.gd:483)
+       [4] _process_start_match (res://core/tscn/room_shell/session_layer.gd:472)
+       [5] _process_request (res://core/tscn/room_shell/session_layer.gd:407)
+       [6] submit_request (res://core/tscn/room_shell/session_layer.gd:201)
+       [7] request_start_match (r接收到RenderRequest：ItemSet,目标：players,属于：玩家1
+接收到RenderRequest：ItemCountSet,目标：hand,属于：玩家3
+WARNING: Can't change the size of a `SubViewport` with a `SubViewportContainer` parent that has `stretch` enabled. Set `SubViewportContainer.stretch` to `false` to allow changing the size manually.
+   at: _internal_set_size (scene/main/viewport.cpp:5680)
+   GDScript backtrace (most recent call first):
+       [0] _layout_table_frame (res://core/tscn/room_shell/room_shell.gd:228)
+       [1] _apply_final_view_state (res://core/tscn/room_shell/room_shell.gd:332)
+       [2] _on_view_tween_finished (res://core/tscn/room_shell/room_shell.gd:315)
+RESULT client_receives_start_without_system: PASS
+接收到RenderRequest：ItemSet,目标：hand,属于：玩家2
+NetworkManager: 网络连接已关闭
+RoomShell:房间关闭：你已被房主移出房间（kicked）
+接收到RenderRequest：ItemCountSet,目标：hand,属于：玩家2
+接收到RenderRequest：StageSet,目标：center,属于：玩家1
+ERROR: Attempt to disconnect a nonexistent connection from 'RenderItem:<Control#195605564062>'. Signal: 'mouse_entered_item', callable: 'Control(player_status_face.gd)::_on_card_mouse_entered'.
+   at: _disconnect (core/object/object.cpp:1713)
+   GDScript backtrace (most recent call first):
+       [0] disconnect_card_signals (res://core/Class/Face/RenderFace/AreaFace.gd:166)
+       [1] _disconnect_from_area (res://core/Class/Face/RenderFace/AreaFace.gd:89)
+       [2] _disconnect_from_area (res://resource/default/assets/Area/areaface/PlayerStatus/player_status_face.gd:269)
+       [3] _exit_tree (res://core/Class/Face/RenderFace/AreaFace.gd:100)
+       [4] change_scene_with_transition (res://core/Global/global_transition.gd:145)
+       [5] _emit_fade_completed (res://core/Global/global_transition.gd:118)
+       [6] _on_fade_tween_finished (res://core/Global/global_transition.gd:94)
+ERROR: Attempt to disconnect a nonexistent connection from 'RenderItem:<Control#195605564062>'. Signal: 'mouse_exited_item', callable: 'Control(player_status_face.gd)::_on_card_mouse_exited'.
+   at: _disconnect (core/object/object.cpp:1713)
+   GDScript backtrace (most recent call first):
+       [0] disconnect_card_signals (res://core/Class/Face/RenderFace/AreaFace.gd:167)
+       [1] _disconnect_from_area (res://core/Class/Face/RenderFace/AreaFace.gd:89)
+       [2] _disconnect_from_area (res://resource/default/assets/Area/areaface/PlayerStatus/player_status_face.gd:269)
+       [3] _exit_tree (res://core/Class/Face/RenderFace/AreaFace.gd:100)
+       [4] change_scene_with_transition (res://core/Global/global_transition.gd:145)
+       [5] _emit_fade_completed (res://core/Global/global_transition.gd:118)
+       [6] _on_fade_tween_finished (res://core/Global/global_transition.gd:94)
+RESULT client_kicked_returns_menu_with_error: PASS

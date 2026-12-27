@@ -55,6 +55,8 @@ func remove_areas_for_player(player_id: int) -> void:
 ## 获取指定玩家、指定名称的区域
 ## @nullable_pure
 func get_area(player_id: int, area_name: StringName) -> Area:
+	if not _areas.has(player_id):
+		return null
 	return _areas[player_id].get(area_name,null)
 ## 设置（添加或替换）指定玩家、指定名称的区域
 ## @internal @emitter
@@ -65,6 +67,18 @@ func set_area(player_id: int, area_name: StringName, area: Area) -> void:
 	if old_area:
 		area_removed.emit(old_area)
 	area_added.emit(area)
+## 获取当前全部区域（公共区+各玩家私有区，按注册顺序）
+## @pure
+func get_all_areas() -> Array[Area]:
+	var result: Array[Area] = []
+	for player_id: int in _areas.keys():
+		var player_areas: Dictionary = _areas[player_id]
+		for area_name: StringName in player_areas.keys():
+			var area: Area = player_areas[area_name]
+			if area != null:
+				result.append(area)
+	return result
+
 ## 获取指定玩家的所有区域名称列表
 ## @pure
 func get_area_names_for_player(player_id: int) -> Array[StringName]:

@@ -23,6 +23,26 @@ var buff_manager: BuffManager = BuffManager.new()
 var command_context_stack: Array[CommandContext] = []
 ## 公共玩家 id：表示非专有阶段（如主阶段）或公开临时阶段的归属
 const PUBLIC_PLAYER_ID: int = 1
+## 本局 match_id（由 System 在开局时从会话网关冻结写入，局内不变）
+var match_id: int = 0
+## 是否已绑定过至少一局 match_id（用于跨局单调约束）
+var _match_id_initialized: bool = false
+## 当前对局终局结果（null 表示未进入 SETTLING）
+var match_result: MatchResult = null
+## 当前对局是否处于终局结算态
+## @pure
+func is_settling() -> bool:
+	return match_result != null
+## 开局绑定/冻结本局 match_id：局内（阶段未结束）拒绝改写；跨局要求新值严格大于旧值
+## @side_effect
+func lock_match_id(new_match_id: int) -> bool:
+	if stage_manager.get_current_stage_enum() != -1:
+		return false
+	if _match_id_initialized and new_match_id <= match_id:
+		return false
+	match_id = new_match_id
+	_match_id_initialized = true
+	return true
 # 命令信号已移至 CommandBus
 ## 所有命令处理完毕
 ## @emitter

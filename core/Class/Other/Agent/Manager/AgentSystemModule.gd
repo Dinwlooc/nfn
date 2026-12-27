@@ -16,6 +16,8 @@ var _agents: Dictionary[int, Agent] = {}
 var _retry_counts: Dictionary[int, int] = {}
 ## 玩家 id → 决策序列号（用于忽略过期回调）
 var _decision_serial: Dictionary[int, int] = {}
+## 是否已初始化过（用于区分未接线单测与卸管后的取消拦截）
+var _has_been_initialized: bool = false
 
 #=== Signals ===
 ## 操作请求信号（期望监听者处理）
@@ -29,6 +31,7 @@ func initialize(game_state: GameState) -> void:
 	if _game_state == game_state:
 		return
 	_game_state = game_state
+	_has_been_initialized = true
 	# 补齐接线前已存在的 AI 玩家（防早期事件丢失）
 	for player in game_state.player_manager.players:
 		_ensure_agent(player)
@@ -72,6 +75,11 @@ func _ensure_agent(player: Player) -> void:
 ## @signal_listener
 func _on_request_cancelled(request: OperationRequest) -> void:
 	var player_id: int = request.source_player_id
+	if request.get_operation_name() == &"abandon_response":
+		_retry_counts.erase(player_id)
+		return
+	if _has_been_initialized and not _agents.has(player_id):
+		return
 	var count: int = _retry_counts.get(player_id, 0)
 	if count < MAX_RETRIES:
 		_retry_counts[player_id] = count + 1
@@ -93,7 +101,10 @@ func _retry_request(player_id: int) -> void:
 func _try_send_npc_request(player_id: int) -> void:
 	if not _agents.has(player_id):
 		return
+	var start_serial: int = _decision_serial.get(player_id, 0)
 	await _play_interaction_pause()
+	if not _agents.has(player_id) or _decision_serial.get(player_id, 0) != start_serial:
+		return
 	_retry_counts.erase(player_id)
 	_request_decision_async(player_id)
 
@@ -120,11 +131,18 @@ func _request_decision_async(player_id: int) -> void:
 func _on_npc_decision(player_id: int, serial: int, request: OperationRequest) -> void:
 	if _decision_serial.get(player_id) != serial:
 		return
-	_decision_serial.erase(player_id)
 	if request == null:
 		request = OperationRequest.AbandonResponse.new(player_id).use_npc_peer_id()
 	_listen_request_cancelled(request)
 	emit_operation_requested(request)
+
+## 控制权切换时作废玩家在途异步决策：递增决策序号并清重试计数，回调按旧序号丢弃
+## @side_effect
+func invalidate_player_decisions(player_id: int) -> int:
+	var next_serial: int = _decision_serial.get(player_id, 0) + 1
+	_decision_serial[player_id] = next_serial
+	_retry_counts.erase(player_id)
+	return next_serial
 
 ## 部署请求取消的一次性监听
 ## @signal_once

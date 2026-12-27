@@ -13,6 +13,8 @@ var match_id: int = 0
 var client_seq: int = 0
 ## 控制纪元（随包携带的纪元字段）
 var control_epoch: int = 0
+## 服务端渲染包序号（服务端发送前盖章；客户端重放游标）
+var render_seq: int = 0
 ## 自定义参数字典（所有子类通用）
 var custom_params: Dictionary[StringName,Variant]
 @warning_ignore("assert_always_true")
@@ -361,3 +363,68 @@ class BuffUpdate extends RenderRequest:
 	## @override
 	static func get_class_name_static() -> StringName:
 		return &"BuffUpdate"
+# ========== SnapshotApply ==========
+## 全量快照应用请求：携带 M2a-2 快照线协议字节，客户端走静默重建通道
+class SnapshotApply extends RenderRequest:
+	## 快照线协议负载（SnapshotSerializer 编码）
+	var payload: PackedByteArray = PackedByteArray()
+	## 构造：绑定快照负载
+	func _init(payload_bytes: PackedByteArray = PackedByteArray()) -> void:
+		payload = payload_bytes
+		custom_params = {}
+	## 序列化：先写基类字段，再写快照负载
+	## @override @side_effect
+	func serialize_to_buffer(buffer: StreamPeerBuffer) -> void:
+		super.serialize_to_buffer(buffer)
+		SerializationUtil.write(buffer, payload)
+	## 反序列化：读回快照负载
+	## @override
+	static func deserialize_from_buffer(buffer: StreamPeerBuffer, pack_overriding: TransPack = SnapshotApply.new()) -> RenderRequest:
+		super.deserialize_from_buffer(buffer, pack_overriding)
+		var snapshot_apply := pack_overriding as SnapshotApply
+		if snapshot_apply:
+			snapshot_apply.payload = SerializationUtil.read(buffer, TYPE_PACKED_BYTE_ARRAY)
+		return pack_overriding
+	## 包类名标识
+	## @override
+	static func get_class_name_static() -> StringName:
+		return &"SnapshotApply"
+# ========== ItemRemoveSet ==========
+## 公开区移入私有区的手牌交接请求：仅携带被移交物品的类型与 id，用于非属主观察者将公开源区卡牌交接至属主手牌表现区并由手牌挂件播放移动后回收（不携带私有区域数据）
+class ItemRemoveSet extends RenderRequest:
+	## 被移除物品的数据包列表（消费方只读取类名与 id）
+	var items: Array[ItemPack] = []
+	## 构造：绑定被移除的公开源区域、区域属主与物品列表
+	func _init(target_area_name: StringName = &"", items_array: Array[ItemPack] = [], area_player_id: int = PUBLIC_AREA_PLAYER_ID) -> void:
+		target_area = target_area_name
+		target_area_player_id = area_player_id
+		items = items_array
+		custom_params = {}
+	## 序列化：先写基类字段，再逐个写出物品包字节
+	## @override @side_effect
+	func serialize_to_buffer(buffer: StreamPeerBuffer) -> void:
+		super.serialize_to_buffer(buffer)
+		SerializationUtil.write(buffer, items.size())
+		for item_pack: ItemPack in items:
+			SerializationUtil.write(buffer, ItemSerializer.serialize(item_pack, StreamPeerBuffer.new()))
+	## 反序列化：读回物品包列表
+	## @override
+	static func deserialize_from_buffer(buffer: StreamPeerBuffer, pack_overriding: TransPack = ItemRemoveSet.new()) -> RenderRequest:
+		super.deserialize_from_buffer(buffer, pack_overriding)
+		var remove_set := pack_overriding as ItemRemoveSet
+		if remove_set:
+			var item_count: int = SerializationUtil.read(buffer, TYPE_INT)
+			var loaded_items: Array[ItemPack] = []
+			for _i: int in range(item_count):
+				var item_bytes: PackedByteArray = SerializationUtil.read(buffer, TYPE_PACKED_BYTE_ARRAY)
+				var item_buffer: StreamPeerBuffer = StreamPeerBuffer.new()
+				item_buffer.data_array = item_bytes
+				var item_pack: ItemPack = ItemSerializer.deserialize(item_buffer) as ItemPack
+				if item_pack != null:
+					loaded_items.append(item_pack)
+			remove_set.items = loaded_items
+		return pack_overriding
+	## 包类名标识
+	## @override
+	static func get_class_name_static() -> StringName:
+		return &"ItemRemoveSet"

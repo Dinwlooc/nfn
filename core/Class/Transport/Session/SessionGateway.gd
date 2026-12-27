@@ -11,6 +11,8 @@ const ERROR_STALE_MATCH: StringName = &"stale_match"
 const ERROR_STALE_EPOCH: StringName = &"stale_epoch"
 ## 客户端序号重复或回退
 const ERROR_DUPLICATE_SEQ: StringName = &"duplicate_seq"
+## 发送者无法解析为稳定身份
+const ERROR_UNKNOWN_SENDER: StringName = &"unknown_sender"
 
 ## 当前对局标识（0 表示尚未开局）
 var current_match_id: int = 0
@@ -18,12 +20,18 @@ var current_match_id: int = 0
 var control_epochs: Dictionary[int, int] = {}
 ## 稳定用户 id（或 NPC 负键）→ 已受理的最大客户端序号
 var last_client_seq: Dictionary[int, int] = {}
+## 渲染通道独立序号表：稳定用户 id → 已受理的最大渲染包客户端序号
+var last_render_client_seq: Dictionary[int, int] = {}
+## 服务端渲染包序号（每局从 0 单调递增；快照抓取时的当前值作重放游标）
+var render_seq: int = 0
 
 ## 开始新对局：对局标识从 1 单调递增，清空客户端序号记录，不清空控制纪元
 ## @side_effect
 func begin_match() -> int:
 	current_match_id += 1
 	last_client_seq.clear()
+	last_render_client_seq.clear()
+	render_seq = 0
 	return current_match_id
 ## 取当前对局标识
 ## @pure
@@ -32,7 +40,20 @@ func get_current_match_id() -> int:
 ## 同步对局标识（客户端会话同步/快照入口）
 ## @side_effect
 func set_current_match_id(match_id: int) -> void:
+	if match_id != current_match_id:
+		last_client_seq.clear()
+		last_render_client_seq.clear()
+		render_seq = 0
 	current_match_id = match_id
+## 取下一个服务端渲染包序号（每局内单调递增）
+## @side_effect
+func next_render_seq() -> int:
+	render_seq += 1
+	return render_seq
+## 取当前服务端渲染包序号
+## @pure
+func get_render_seq() -> int:
+	return render_seq
 ## 递增玩家控制纪元（最小为 1）
 ## @side_effect
 func bump_control_epoch(player_id: int) -> int:
@@ -43,14 +64,25 @@ func bump_control_epoch(player_id: int) -> int:
 ## @pure
 func get_control_epoch(player_id: int) -> int:
 	return control_epochs.get(player_id, 0)
+## 以权威快照同步玩家控制纪元（只允许单调提升，防旧快照回退）
+## @side_effect
+func set_control_epoch(player_id: int, epoch: int) -> void:
+	if player_id <= 0 or epoch <= get_control_epoch(player_id):
+		return
+	control_epochs[player_id] = epoch
 ## 清除某发送者的序号记录（握手/重连受理后调用，使新会话序号可从 1 重新开始）
 ## @side_effect
 func reset_client_seq(sender_id: int) -> void:
 	last_client_seq.erase(sender_id)
+	last_render_client_seq.erase(sender_id)
 ## 取某发送者已受理的最大客户端序号（未记录视为 0）
 ## @pure
 func get_last_client_seq(sender_id: int) -> int:
 	return last_client_seq.get(sender_id, 0)
+## 取某发送者已受理的最大渲染包客户端序号（未记录视为 0）
+## @pure
+func get_last_render_client_seq(sender_id: int) -> int:
+	return last_render_client_seq.get(sender_id, 0)
 ## 校验操作请求包：先查对局标识，再查控制纪元，最后查客户端序号；仅全部通过才推进序号
 ## @side_effect
 func validate_packet(sender_id: int, match_id: int, client_seq: int, control_epoch: int, player_id: int) -> StringName:
@@ -62,12 +94,19 @@ func validate_packet(sender_id: int, match_id: int, client_seq: int, control_epo
 		return ERROR_DUPLICATE_SEQ
 	last_client_seq[sender_id] = client_seq
 	return ERROR_NONE
-## 校验渲染请求包：只查对局标识与客户端序号；通过才推进序号
+## 校验渲染请求包：按目标玩家控制纪元判定旧纪元丢弃（相等收、小于丢且不推进序号、大于高水位推进），再查对局与客户端序号
 ## @side_effect
-func validate_render_packet(sender_id: int, match_id: int, client_seq: int) -> StringName:
+func validate_render_packet(sender_id: int, match_id: int, client_seq: int, control_epoch: int = 0, player_id: int = 0) -> StringName:
+	if sender_id <= 0:
+		return ERROR_UNKNOWN_SENDER
 	if match_id != current_match_id:
 		return ERROR_STALE_MATCH
-	if client_seq <= get_last_client_seq(sender_id):
+	var current_epoch: int = get_control_epoch(player_id)
+	if control_epoch < current_epoch:
+		return ERROR_STALE_EPOCH
+	if client_seq <= get_last_render_client_seq(sender_id):
 		return ERROR_DUPLICATE_SEQ
-	last_client_seq[sender_id] = client_seq
+	if control_epoch > current_epoch and player_id > 0:
+		control_epochs[player_id] = control_epoch
+	last_render_client_seq[sender_id] = client_seq
 	return ERROR_NONE

@@ -18,7 +18,10 @@ func _ready()->void:
 func _on_player_added(new_player:RenderItem)->void:
 	if new_player.data.get_class_name() != PlayerPack.get_class_name_static():
 		return
-	if new_player.data.peer_id == multiplayer.get_unique_id():
+	var is_local_player: bool = new_player.data.peer_id == multiplayer.get_unique_id()
+	if render_context.silent_apply:
+		is_local_player = int(new_player.data.get_id()) == render_context.area_manager.local_player_id
+	if is_local_player:
 		local_player = new_player
 		new_player.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		render_context.area_manager.local_player_id = local_player.data.get_id()

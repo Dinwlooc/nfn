@@ -25,10 +25,10 @@ const PLAYER_AREA: StringName = GlobalConstants.AREA_TYPES[GlobalConstants.AreaT
 #=== Public Methods ===
 ## 添加玩家并分配 ID 和座位
 ## @internal @emitter
-func add_player(peer_id: int, owner_user_id: int = 0) -> Player:
+func add_player(peer_id: int, team_id: int = 0) -> Player:
 	var player: Player = Player.new()
 	player.peer_id = peer_id
-	player.owner_user_id = owner_user_id
+	player.team_id = team_id
 	player.set_id(_next_player_id)
 	player.seat_index = players.size()
 	player.recover_to_full()

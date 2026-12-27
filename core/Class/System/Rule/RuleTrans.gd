@@ -52,22 +52,41 @@ static func build_delivery_plan(src_vis: Area.Visibility, tgt_vis: Area.Visibili
 		_:
 			plan.valid = false
 	return plan
-## 解析玩家当前收件 peer：已绑定用户按稳定 user_id 经网络管理器反查当前 peer，未绑定回落 player.peer_id
+## 解析玩家当前收件 peer：连网时仅接受在线 peer，单机未连网调试回落 player.peer_id
 ## @pure
 static func resolve_owner_peer_id(player: Player) -> int:
 	if player == null:
 		return -1
-	if player.owner_user_id > 0:
-		var manager: NetworkManager = GlobalTransport.network_manager
-		if manager == null:
-			return -1
-		var resolved_peer: int = manager.get_peer_id_by_user(player.owner_user_id)
-		if resolved_peer <= 0:
-			return -1
-		return resolved_peer
-	if player.peer_id > 0:
+	if player.peer_id <= 0:
+		return -1
+	var manager: NetworkManager = GlobalTransport.network_manager
+	if manager == null or manager.connection_state != NetworkManager.ConnectionState.CONNECTED:
 		return player.peer_id
+	for user: User in manager.users.values():
+		if user != null and user.peer_id == player.peer_id:
+			return player.peer_id
 	return -1
+
+## 解析增量视角身份为 player id：Player 实例传 player_manager 时须与在座实例同一，否则按观战 0；整数按原 player id
+## @pure
+static func resolve_viewer_player_id(viewer: Variant, player_manager: PlayersManager = null) -> int:
+	if viewer is Player:
+		var candidate: Player = viewer as Player
+		if player_manager != null:
+			var seated: Player = player_manager.get_player_by_id(candidate.get_id())
+			if seated == null or seated != candidate:
+				return 0
+		return candidate.get_id()
+	if typeof(viewer) == TYPE_INT:
+		return viewer as int
+	return 0
+
+## 判断区域对指定视角是否可见（增量与快照共用 Area.is_visible_to 统一 PUBLIC/PRIVATE/INVISIBLE 规则）
+## @pure
+static func is_area_visible_to(area: Area, viewer: Variant, player_manager: PlayersManager = null) -> bool:
+	if area == null:
+		return false
+	return area.is_visible_to(resolve_viewer_player_id(viewer, player_manager))
 
 ## 发送区域卡牌数量变化通知（不传输具体卡牌包）
 ## @atomic
@@ -125,7 +144,7 @@ static func send_cards(
 	if source_area != null and target_vis == Area.Visibility.INVISIBLE and source_vis == Area.Visibility.INVISIBLE:
 		var req: RenderRequest.ItemCountSet = RenderRequest.ItemCountSet.new(
 			target_area.area_name,
-			new_cards.size(),
+			target_area.card_count(),
 			event_type,
 			target_area.player.get_id(),
 			source_area.area_name,
@@ -254,7 +273,7 @@ static func _distribute_item_request(
 		return req
 	var make_item_count_set: Callable = func() -> RenderRequest.ItemCountSet:
 		var req: RenderRequest.ItemCountSet = RenderRequest.ItemCountSet.new(
-			target_area_name, new_items.size(), event_type,
+			target_area_name, target_area.card_count(), event_type,
 			target_area_player_id, source_area_name, source_area_player_id
 		)
 		req.set_custom_params(custom_params)
@@ -263,24 +282,45 @@ static func _distribute_item_request(
 		make_item_set.call().send_to_player(plan.item_recipient_peer)
 	if plan.broadcast_count:
 		make_item_count_set.call().send_to_player(MultiplayerPeer.TARGET_PEER_BROADCAST)
+	if source_area != null and src_vis == Area.Visibility.PUBLIC and tgt_vis == Area.Visibility.PRIVATE:
+		_send_public_leave_handoffs(target_area_name, target_area_player_id, new_items, private_owner_peer)
+## 公开区移入私有区时，向除属主外的在线 peer 投递手牌交接请求：仅带物品类型与 id，目标为属主手牌表现区，由敌方手牌区表现播放向属主位置移动后回收动画
+## @side_effect
+static func _send_public_leave_handoffs(target_area_name: StringName, target_area_player_id: int, new_items: Array[ItemPack], owner_peer_id: int) -> void:
+	if new_items.is_empty():
+		return
+	var manager: NetworkManager = GlobalTransport.network_manager
+	if manager == null:
+		return
+	var stripped_items: Array[ItemPack] = []
+	for item_pack: ItemPack in new_items:
+		if item_pack == null:
+			continue
+		var stripped: ItemPack = item_pack.get_script().new() as ItemPack
+		if stripped == null:
+			continue
+		stripped.id = item_pack.get_id()
+		stripped.version = 0
+		stripped.merge_mask = 0
+		stripped.is_full_update = false
+		stripped_items.append(stripped)
+	if stripped_items.is_empty():
+		return
+	var sent_peers: Dictionary[int, bool] = {}
+	for user: User in manager.users.values():
+		if user == null or user.peer_id <= 0 or user.peer_id == owner_peer_id:
+			continue
+		if sent_peers.has(user.peer_id):
+			continue
+		sent_peers[user.peer_id] = true
+		var handoff_request: RenderRequest.ItemRemoveSet = RenderRequest.ItemRemoveSet.new(target_area_name, stripped_items, target_area_player_id)
+		GlobalTransport.send_render_request(user.peer_id, handoff_request)
 
-## 发送宿主 Buff 从属更新（节点1固定发送入口，节点2接入 BuffUpdate 请求）
+## 发送宿主 Buff 从属更新：按宿主所在区域可见性三档路由（PUBLIC 广播、PRIVATE 单播属主、INVISIBLE 仅 CLEAR 广播）
 static func send_buff_update(game_state: GameState, host_item: Item) -> void:
 	if not game_state or not host_item or not game_state.buff_manager:
 		return
 	var packs: Array[BuffPack] = game_state.buff_manager.build_buff_packs(host_item)
-	var target_area_name: StringName = RenderArea.DefaultArea.DISCARD
-	var target_player_id: int = RenderRequest.PUBLIC_AREA_PLAYER_ID
-	var owner_peer_id: int = 0
-	if host_item is Player:
-		target_area_name = RenderArea.DefaultArea.PLAYERS
-	var card: Card = host_item as Card
-	if card:
-		if card.area_name != &"":
-			target_area_name = card.area_name
-		target_player_id = card.area_player_id if card.area_player_id != 0 else RenderRequest.PUBLIC_AREA_PLAYER_ID
-		if card.area_name == RenderArea.DefaultArea.HAND and card.player:
-			owner_peer_id = resolve_owner_peer_id(card.player)
 	var event_type: RenderRequest.BuffUpdate.EventType = RenderRequest.BuffUpdate.EventType.UPDATE
 	if packs.is_empty():
 		event_type = RenderRequest.BuffUpdate.EventType.CLEAR
@@ -288,15 +328,33 @@ static func send_buff_update(game_state: GameState, host_item: Item) -> void:
 		host_pack.host_item_type = host_item.data.pack_class.get_class_name_static()
 		host_pack.host_item_id = host_item.get_id()
 		packs.append(host_pack)
+	var target_area_name: StringName = RenderArea.DefaultArea.DISCARD
+	var target_player_id: int = RenderRequest.PUBLIC_AREA_PLAYER_ID
+	var host_area: Area = null
+	if host_item is Player:
+		target_area_name = RenderArea.DefaultArea.PLAYERS
+	elif host_item is Card:
+		var card: Card = host_item as Card
+		if card == null or card.area_name == &"":
+			return
+		host_area = game_state.area_registry.get_area(card.area_player_id, card.area_name)
+		if host_area == null:
+			return
+		target_area_name = host_area.area_name
+		target_player_id = host_area.player.get_id() if host_area.player != null else RenderRequest.PUBLIC_AREA_PLAYER_ID
 	var request: RenderRequest.BuffUpdate = RenderRequest.BuffUpdate.new(
 		target_area_name, event_type, packs, target_player_id
 	)
-	if owner_peer_id > 0:
-		request.send_to_player(owner_peer_id)
+	if host_area == null or is_area_visible_to(host_area, 0):
+		request.send_to_player(MultiplayerPeer.TARGET_PEER_BROADCAST)
 		return
-	if owner_peer_id < 0:
+	if is_area_visible_to(host_area, host_area.player):
+		var owner_peer_id: int = resolve_owner_peer_id(host_area.player)
+		if owner_peer_id > 0:
+			request.send_to_player(owner_peer_id)
 		return
-	request.send_to_player(MultiplayerPeer.TARGET_PEER_BROADCAST)
+	if host_area.visibility == Area.Visibility.INVISIBLE and event_type == RenderRequest.BuffUpdate.EventType.CLEAR:
+		request.send_to_player(MultiplayerPeer.TARGET_PEER_BROADCAST)
 
 ## 发送阶段集合请求（对指定嵌套位点上的一个阶段发送增量包）
 ## @atomic

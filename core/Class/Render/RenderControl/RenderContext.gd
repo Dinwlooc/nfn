@@ -17,6 +17,8 @@ var state_manager: RenderStateManager
 var operation_manager: OperationManager
 ## 文本管理器
 var text_manager: CenterTextManager
+## 静默应用开关：为 true 时渲染区域不再发出渲染/补间事件（快照静默通道用）
+var silent_apply: bool = false
 
 ## 公共渲染数据字典：键取命名空间（如 "nfn:character_color_scheme:<玩家 id>"），值为数据类实例
 var render_data: Dictionary[StringName, Variant] = {}

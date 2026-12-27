@@ -5,9 +5,13 @@ class_name RoomProtocolSerializer
 ## 房间协议数据类脚本（预加载常量；新建类名在无头模式不依赖全局类缓存）
 const RoomSeatDataScript: Script = preload("res://core/Class/Shared/RoomRules/RoomSeatData.gd")
 const HandshakeDataScript: Script = preload("res://core/Class/Shared/RoomRules/HandshakeData.gd")
+const RoomStateDataScript: Script = preload("res://core/Class/Shared/RoomRules/RoomStateData.gd")
+const RoomRequestDataScript: Script = preload("res://core/Class/Shared/RoomRules/RoomRequestData.gd")
+const MatchStartDataScript: Script = preload("res://core/Class/Shared/RoomRules/MatchStartData.gd")
+const RoomNoticeDataScript: Script = preload("res://core/Class/Shared/RoomRules/RoomNoticeData.gd")
 
 ## 支持序列化的房间协议类型表（下标即序列化标识；只追加、不插队）
-static var room_classes: Array[Script] = [RoomSeatDataScript, HandshakeDataScript]
+static var room_classes: Array[Script] = [RoomSeatDataScript, HandshakeDataScript, RoomStateDataScript, RoomRequestDataScript, MatchStartDataScript, RoomNoticeDataScript]
 ## 类名 → 索引 的正向注册表
 static var _registry: Dictionary[StringName, int] = build_registry(room_classes)
 

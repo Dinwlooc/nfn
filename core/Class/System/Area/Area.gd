@@ -65,18 +65,20 @@ signal after_cards_removed()
 func _init(_player: Player = Player.PUBLIC_PLAYER) -> void:
 	player = _player
 #==公开方法===================================================================
-## 判断指定玩家是否可见此区域
+## 判断指定视角玩家 id 是否可见此区域（玩家归属不等于私自可见，仅 Visibility.PRIVATE 按属主玩家 id 判定）
 ## @pure
-func is_visible_to(peer_id: int) -> bool:
+func is_visible_to(viewer_player_id: int) -> bool:
 	match visibility:
 		Visibility.PUBLIC:
-			# 公共区域对所有玩家可见（删除原冗余条件）
 			return true
 		Visibility.PRIVATE:
-			return peer_id == player.peer_id
+			if player == null:
+				return false
+			var owner_player_id: int = player.get_id()
+			return owner_player_id > GlobalConstants.PUBLIC_PLAYER_ID and viewer_player_id == owner_player_id
 		Visibility.INVISIBLE:
 			return false
-	return false  # 不会到达
+	return false
 ## 批量按ID获取卡牌（跳过不存在的）
 ## @pure
 func get_cards_by_ids(ids: PackedInt32Array) -> Array[Card]:

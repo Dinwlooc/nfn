@@ -99,6 +99,7 @@ scale = Vector2(1.8, 1.8)
 
 [node name="SelectedIcon" type="TextureRect" parent="." unique_id=40023988]
 visible = false
+texture_filter = 1
 layout_mode = 0
 offset_left = -11.0
 offset_top = -17.0

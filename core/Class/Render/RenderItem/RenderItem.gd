@@ -130,6 +130,8 @@ func data_update(new_card_data:ItemPack,render_event:RenderEvent = RenderEvent.N
 ## 请求外部执行渲染
 ## @requester
 func render_update(render_event:RenderEvent = RenderEvent.NULL_EVENT)->void:
+	if render_context != null and render_context.silent_apply:
+		return
 	render_requested.emit(render_event)
 ## 合并数据包并刷新
 ## @side_effect

@@ -8,6 +8,8 @@ const POLL_FRAME_INTERVAL: int = 6
 var network_manager: NetworkManager
 ## 传输服务，实例化时创建；对外类型为 Transport
 var transport: Transport
+## 房间会话 RPC 入口（由 RoomShell/SessionLayer 注册）
+var room_endpoint: Node = null
 #==public methods==
 ## 实例化时就建好管理器与服务，场景在 _ready 前读到的不是空引用 @delegates(Transport.new)
 func _init() -> void:
@@ -54,6 +56,29 @@ func receive_handshake_request(data: PackedByteArray) -> void:
 @rpc("authority", "call_local", "reliable")
 func receive_handshake_ack(data: PackedByteArray) -> void:
 	network_manager.handle_handshake_ack(data)
+## RPC 入口：客户端房间操作请求交给房间会话层（仅服务器处理）
+@rpc("any_peer", "call_remote", "reliable")
+func receive_room_request(data: PackedByteArray) -> void:
+	var sender_peer_id: int = multiplayer.get_remote_sender_id()
+	if sender_peer_id == 0:
+		sender_peer_id = 1
+	if room_endpoint != null and room_endpoint.has_method(&"handle_remote_room_request"):
+		room_endpoint.handle_remote_room_request(data, sender_peer_id)
+## RPC 入口：服务器广播房间态
+@rpc("authority", "call_remote", "reliable")
+func receive_room_state(data: PackedByteArray) -> void:
+	if room_endpoint != null and room_endpoint.has_method(&"handle_room_state"):
+		room_endpoint.handle_room_state(data)
+## RPC 入口：服务器定向通知（错误/踢出）
+@rpc("authority", "call_remote", "reliable")
+func receive_room_notice(data: PackedByteArray) -> void:
+	if room_endpoint != null and room_endpoint.has_method(&"handle_room_notice"):
+		room_endpoint.handle_room_notice(data)
+## RPC 入口：服务器广播正式开局数据
+@rpc("authority", "call_remote", "reliable")
+func receive_match_start(data: PackedByteArray) -> void:
+	if room_endpoint != null and room_endpoint.has_method(&"handle_match_start"):
+		room_endpoint.handle_match_start(data)
 #==private methods==
 ## 控制台命令：连接到指定 URL @delegates(transport.connect_to)
 func _on_c_connect_to(new_url: String) -> void:

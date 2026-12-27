@@ -7,7 +7,9 @@ static var render_request_classes: Array[Script] = [
 	RenderRequest.ItemCountSet,
 	RenderRequest.SettleSet,
 	RenderRequest.StageSet,
-	RenderRequest.BuffUpdate
+	RenderRequest.BuffUpdate,
+	RenderRequest.SnapshotApply,
+	RenderRequest.ItemRemoveSet
 ]
 ## 构建注册表（类 -> 索引）
 static var _registry: Dictionary = build_registry(render_request_classes)
@@ -18,6 +20,7 @@ static func serialize(obj: RenderRequest) -> PackedByteArray:
 	write(buffer, obj.match_id)
 	write(buffer, obj.client_seq)
 	write(buffer, obj.control_epoch)
+	write(buffer, obj.render_seq)
 	return buffer.data_array
 ## 反序列化数据：未知标识返回 null；成功后读回三个元数据字段
 static func deserialize(serialized_data: PackedByteArray) -> RenderRequest:
@@ -29,4 +32,5 @@ static func deserialize(serialized_data: PackedByteArray) -> RenderRequest:
 	result.match_id = read(buffer, TYPE_INT)
 	result.client_seq = read(buffer, TYPE_INT)
 	result.control_epoch = read(buffer, TYPE_INT)
+	result.render_seq = read(buffer, TYPE_INT)
 	return result

@@ -78,6 +78,32 @@ func _process_item_set(item_set: RenderRequest.ItemSet) -> void:
 		if current_area:
 			current_area.remove_item(render_item)
 		add_item(render_item)
+## 处理公开区移入私有区的手牌交接请求：按类型与 id 把卡牌从当前区域移入本手牌区，由该区手牌表现挂件播放向玩家位置移动后回收动画
+## @override
+func _process_item_remove(item_remove: RenderRequest.ItemRemoveSet) -> void:
+	if not render_context:
+		push_error("RenderContext not set in RenderArea")
+		return
+	if get_area_name() != RenderArea.DefaultArea.HAND:
+		return
+	var request_actual_id: int = item_remove.target_area_player_id
+	if render_context.area_manager != null and render_context.area_manager.local_player_id > 0 and request_actual_id == render_context.area_manager.local_player_id:
+		request_actual_id = RenderContext.PUBLIC_PLAYER_ID
+	if request_actual_id != player_id:
+		return
+	for item_pack: ItemPack in item_remove.items:
+		if item_pack == null:
+			continue
+		var render_item: RenderItem = render_context.get_render_item_by_id(item_pack.get_class_name(), item_pack.get_id())
+		if render_item == null:
+			continue
+		if render_item.area_name == get_area_name() and render_item.player_id == player_id:
+			continue
+		var current_area: RenderArea = render_context.get_render_area(render_item.area_name, render_item.player_id)
+		if current_area == null:
+			continue
+		current_area.remove_item(render_item)
+		add_item(render_item)
 # ==================== 选择操作 ====================
 ## 处理[param item]的选中/取消选中逻辑，维护选中列表，并触发选择变化事件。
 func on_select(item: RenderItem) -> void:

@@ -16,8 +16,8 @@ func _on_agent_manager(instance: Node) -> void:
 	_agent_manager = instance
 	_agent_manager.initialize_system(_system.game_state)
 	var system_module: AgentSystemModule = _agent_manager.system_module
-	if not system_module.operation_requested.is_connected(_system.operation_handler.handle_request):
-		system_module.operation_requested.connect(_system.operation_handler.handle_request, CONNECT_REFERENCE_COUNTED)
+	if not system_module.operation_requested.is_connected(_system.transport.submit_local_operation_request):
+		system_module.operation_requested.connect(_system.transport.submit_local_operation_request, CONNECT_REFERENCE_COUNTED)
 	if not _system.operation_handler.permissions_updated.is_connected(system_module.on_permissions_updated):
 		_system.operation_handler.permissions_updated.connect(
 			system_module.on_permissions_updated,
@@ -29,8 +29,8 @@ func disconnect_all() -> void:
 	if _agent_manager == null or not is_instance_valid(_agent_manager):
 		return
 	var system_module: AgentSystemModule = _agent_manager.system_module
-	if system_module.operation_requested.is_connected(_system.operation_handler.handle_request):
-		system_module.operation_requested.disconnect(_system.operation_handler.handle_request)
+	if system_module.operation_requested.is_connected(_system.transport.submit_local_operation_request):
+		system_module.operation_requested.disconnect(_system.transport.submit_local_operation_request)
 	if _system.operation_handler.permissions_updated.is_connected(system_module.on_permissions_updated):
 		_system.operation_handler.permissions_updated.disconnect(system_module.on_permissions_updated)
 	_agent_manager = null

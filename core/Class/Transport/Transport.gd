@@ -19,7 +19,9 @@ var _host: Node
 ## 会话网关：对局标识、客户端序号与控制纪元
 var session_gateway: Variant = SessionGatewayScript.new()
 ## 本端客户端请求序号
-var _local_seq: int = 0
+var _local_render_client_seq: int = 0
+## 本端操作请求序号（与渲染通道分开计数）
+var _local_op_client_seq: int = 0
 #==public methods==
 ## 绑定宿主节点与网络管理器，并订阅本地会话建立
 func _init(host_node: Node, manager: NetworkManager) -> void:
@@ -30,18 +32,21 @@ func _init(host_node: Node, manager: NetworkManager) -> void:
 ## 重置本端请求序号
 ## @side_effect
 func reset_local_seq() -> void:
-	_local_seq = 0
+	_local_render_client_seq = 0
+	_local_op_client_seq = 0
 ## 应用远端对局开始：同步对局标识并重置本端序号（客户端会话下发入口）
 ## @side_effect
 func apply_remote_match_start(match_id: int) -> void:
 	session_gateway.set_current_match_id(match_id)
-	_local_seq = 0
+	reset_local_seq()
 ## 发送渲染请求；负 peer 通道已禁用并直接丢弃，0 广播，正 peer 单播给属主 @side_effect
 func send_render_request(peer_id: int, request: RenderRequest) -> void:
 	if peer_id < 0:
 		return
 	request.match_id = session_gateway.get_current_match_id()
-	request.client_seq = _next_local_seq()
+	request.client_seq = _next_render_client_seq()
+	request.render_seq = session_gateway.next_render_seq()
+	request.control_epoch = session_gateway.get_control_epoch(request.target_area_player_id)
 	var data: PackedByteArray = RenderRequestSerializer.serialize(request)
 	if peer_id == MultiplayerPeer.TARGET_PEER_BROADCAST:
 		_host.rpc_id(0, &"receive_render_request", data)
@@ -52,16 +57,31 @@ func handle_render_request(serialized_request: PackedByteArray, sender_peer_id: 
 	if not request:
 		push_error("Failed to deserialize render request")
 		return
-	var gate_error: StringName = session_gateway.validate_render_packet(sender_peer_id, request.match_id, request.client_seq)
+	var sender_user_id: int = 0
+	if network_manager != null:
+		sender_user_id = network_manager.get_user_id_by_peer(sender_peer_id)
+	var gate_error: StringName = session_gateway.validate_render_packet(sender_user_id, request.match_id, request.client_seq, request.control_epoch, request.target_area_player_id)
 	if gate_error != &"":
 		GlobalConsole._print(["Transport:丢弃渲染请求：", request.get_class_name(), "。原因：", String(gate_error)])
 		return
 	call_deferred(&"_emit_render_request_local", request)
+## 提交本机 NPC 操作请求：强制 NPC 通道，按当前对局/序号/纪元盖章后延迟本地分发
+## @side_effect
+func submit_local_operation_request(op: OperationRequest) -> void:
+	if op == null:
+		return
+	if op.source_peer_id >= 0:
+		return
+	op.use_npc_peer_id()
+	op.match_id = session_gateway.get_current_match_id()
+	op.client_seq = _next_op_client_seq()
+	op.control_epoch = session_gateway.get_control_epoch(op.source_player_id)
+	call_deferred(&"_emit_operation_request_local", op)
 ## 上传操作请求：盖章对局标识/客户端序号/控制纪元后发送给服务器（本机为服务器时自动本地调用）
 ## @side_effect
 func upload_operation_request(op: OperationRequest) -> void:
 	op.match_id = session_gateway.get_current_match_id()
-	op.client_seq = _next_local_seq()
+	op.client_seq = _next_op_client_seq()
 	op.control_epoch = session_gateway.get_control_epoch(op.source_player_id)
 	var data: PackedByteArray = OperationRequestSerializer.serialize(op)
 	_host.rpc_id(1, &"receive_operation_request", data)
@@ -86,11 +106,16 @@ func connect_to(new_url: String) -> void:
 func close() -> void:
 	network_manager.close()
 #==private methods==
-## 递增并返回本端请求序号
+## 递增并返回本端渲染请求客户端序号
 ## @side_effect
-func _next_local_seq() -> int:
-	_local_seq += 1
-	return _local_seq
+func _next_render_client_seq() -> int:
+	_local_render_client_seq += 1
+	return _local_render_client_seq
+## 递增并返回本端操作请求客户端序号
+## @side_effect
+func _next_op_client_seq() -> int:
+	_local_op_client_seq += 1
+	return _local_op_client_seq
 ## 会话建立回调：本端会话清空序号，使新连接从 1 重新计数
 ## @signal_listener
 func _on_session_established(_user_id: int, is_local: bool) -> void:

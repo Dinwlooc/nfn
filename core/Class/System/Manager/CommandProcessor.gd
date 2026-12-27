@@ -42,9 +42,9 @@ func process() -> void:
 	if behavior_stack.is_empty():
 		if not is_empty:
 			is_empty = true
+			_action_sequence += 1
 			enable_processing.emit(false)
 			all_completed.emit()
-			_action_sequence += 1
 		return
 	# 弹出所有已完成命令，获取第一个可执行命令
 	var executable: BehaviorCommand = _pop_to_executable()
@@ -53,6 +53,11 @@ func process() -> void:
 	# 执行该命令
 	command_processing.emit(executable, _action_sequence)
 	executable.execute(game_state)
+## 取当前动作批序号（原子边界版本，供快照 match_seq 使用）
+## @pure
+func get_action_sequence() -> int:
+	return _action_sequence
+
 ## 添加新命令到堆栈
 ## @internal @emitter
 func queue_behavior(event: BehaviorCommand) -> void:

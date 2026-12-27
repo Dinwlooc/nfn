@@ -37,7 +37,8 @@ func _ready() -> void:
 	GlobalRegistry.register_singleton(GlobalRegistry.RENDER_CONTROL_TYPE, self)
 	render_context.set_operation_manager(operation_manager)
 	_request_queue = RenderRequestQueue.new(self)
-	transport.render_request_received.connect(_request_queue.enqueue)
+	if not GlobalRegistry.get_launch_context().room_shell_hosted:
+		transport.render_request_received.connect(_request_queue.enqueue)
 	for child in get_children():
 		if child is RenderArea:
 			render_context.register_render_area(child)
@@ -147,6 +148,86 @@ func _on_abandon_response() -> void:
 ## @operation
 func print_request_error(source: StringName, error: OperationManager.RequestError) -> void:
 	GlobalConsole._print("%s：%s" % [source, OperationManager.ERROR_MESSAGES.get(error, "未知错误")])
+## 入队渲染请求：房间托管模式下由 SessionLayer 转发，仍走 10 帧队列
+## @side_effect
+func enqueue_render_request(request: RenderRequest) -> void:
+	if _request_queue != null and request != null:
+		_request_queue.enqueue(request)
+## 静默应用全量快照：绕过 10 帧队列与入场/移动动画，同步直写渲染上下文
+## @side_effect
+func apply_snapshot_silent(snapshot: Variant) -> bool:
+	if snapshot == null:
+		return false
+	render_context.silent_apply = true
+	render_context.area_manager.local_player_id = int(snapshot.local_player_id)
+	if not snapshot.players.is_empty():
+		var player_packs: Array[ItemPack] = []
+		for player_pack: ItemPack in snapshot.players:
+			player_packs.append(player_pack)
+		var players_area: StringName = GlobalConstants.AREA_TYPES[GlobalConstants.AreaType.PLAYERS]
+		var players_set: RenderRequest.ItemSet = RenderRequest.ItemSet.new(
+			players_area, RenderRequest.ItemSet.EventType.UPDATE, player_packs,
+			RenderRequest.PUBLIC_AREA_PLAYER_ID, players_area, RenderRequest.PUBLIC_AREA_PLAYER_ID)
+		_handle_request_immediate(players_set)
+	for area_snap: Variant in snapshot.areas:
+		if area_snap.cards.is_empty():
+			if area_snap.card_count > 0:
+				var count_set: RenderRequest.ItemCountSet = RenderRequest.ItemCountSet.new(
+					area_snap.area_name, area_snap.card_count, RenderRequest.ItemSet.EventType.UPDATE,
+					area_snap.player_id, area_snap.area_name, area_snap.player_id)
+				_handle_request_immediate(count_set)
+			continue
+		var card_packs: Array[ItemPack] = []
+		for card_pack: ItemPack in area_snap.cards:
+			card_packs.append(card_pack)
+		var item_set: RenderRequest.ItemSet = RenderRequest.ItemSet.new(
+			area_snap.area_name, RenderRequest.ItemSet.EventType.UPDATE, card_packs,
+			area_snap.player_id, area_snap.area_name, area_snap.player_id)
+		_handle_request_immediate(item_set)
+	for buff_snap: Variant in snapshot.buffs:
+		var buff_update: RenderRequest.BuffUpdate = RenderRequest.BuffUpdate.new(
+			RenderArea.DefaultArea.CENTER, RenderRequest.BuffUpdate.EventType.UPDATE,
+			buff_snap.packs, RenderRequest.PUBLIC_AREA_PLAYER_ID)
+		_handle_request_immediate(buff_update)
+	var has_main_stage_entry: bool = false
+	for stage_snap: Variant in snapshot.stages:
+		if int(stage_snap.site) == 0:
+			has_main_stage_entry = true
+	if not has_main_stage_entry and snapshot.main_stage_name != &"":
+		var main_stage_pack: StagePack = StagePack.new()
+		main_stage_pack.stage_name = snapshot.main_stage_name
+		main_stage_pack.current_player_id = snapshot.current_player_id
+		main_stage_pack.temporary_stage_player_id = 0
+		main_stage_pack.is_full_update = true
+		main_stage_pack.merge_mask = -1
+		var main_stage_set: RenderRequest.StageSet = RenderRequest.StageSet.new(0, main_stage_pack)
+		_handle_request_immediate(main_stage_set)
+	var ordered_stages: Array = snapshot.stages.duplicate()
+	ordered_stages.sort_custom(func(first: Variant, second: Variant) -> bool: return int(first.site) < int(second.site))
+	for stage_snap: Variant in ordered_stages:
+		if stage_snap.pack == null:
+			continue
+		var stage_set: RenderRequest.StageSet = RenderRequest.StageSet.new(int(stage_snap.site), stage_snap.pack)
+		_handle_request_immediate(stage_set)
+	if GlobalRegistry.has_singleton(GlobalRegistry.TIMER_TYPE):
+		var timer: GameTimer = GlobalRegistry.get_singleton(GlobalRegistry.TIMER_TYPE) as GameTimer
+		if timer != null:
+			timer.apply_snapshot_state(float(snapshot.timer_remaining), bool(snapshot.timer_paused), bool(snapshot.is_settling))
+	render_context.state_manager.apply_snapshot_meta(snapshot.responsive_player_ids, bool(snapshot.is_settling), snapshot.winner_team_ids, bool(snapshot.is_draw), int(snapshot.main_stage_index), StringName(snapshot.main_stage_name), int(snapshot.current_player_id))
+	var snapshot_transport: Transport = GlobalTransport.transport
+	if snapshot_transport != null and snapshot_transport.session_gateway != null and snapshot_transport.session_gateway.has_method(&"set_control_epoch"):
+		for seat_snap: Variant in snapshot.seats:
+			snapshot_transport.session_gateway.set_control_epoch(int(seat_snap.player_id), int(seat_snap.control_epoch))
+	render_context.silent_apply = false
+	return true
+## 静默重放单条增量：绕过 10 帧队列与入场/移动动画
+## @side_effect
+func play_delta_silent(request: RenderRequest) -> void:
+	if request == null:
+		return
+	render_context.silent_apply = true
+	_handle_request_immediate(request)
+	render_context.silent_apply = false
 
 ## 立即处理渲染请求（由队列调用，不对外暴露）
 func _handle_request_immediate(request: RenderRequest) -> void:

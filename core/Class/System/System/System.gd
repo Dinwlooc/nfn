@@ -2,6 +2,12 @@
 extends Node
 class_name System
 
+## 快照构造器脚本（preload 规避新建脚本未进全局类缓存）
+const SnapshotBuilderScript: Script = preload("res://core/Class/System/Snapshot/SnapshotBuilder.gd")
+## 快照抓取完成（原子边界或立即抓取；携带观察者 id 与快照对象）
+## @emitter
+signal snapshot_captured(viewer_user_id: int, snapshot: Variant)
+
 ## 全局游戏状态，聚合所有逻辑层数据与子管理器
 var game_state := GameState.new()
 ## 命令堆栈处理器，按帧节流驱动
@@ -16,6 +22,10 @@ var trigger_manager := TriggerManager.new()
 var transport: Transport = GlobalTransport.transport
 ## 修饰器管理器
 var modifier_manager := ModifierManager.new()
+## 等待原子边界抓取快照的观察者队列
+var _pending_snapshot_viewers: Array[int] = []
+## 各观察者最近一次生成的快照
+var _last_snapshots: Dictionary[int, Variant] = {}
 
 ## 初始化触发器与调试指令接入，加载卡牌后延迟启动服务器
 ## 计时器由 TimerTimeoutTrigger 从注册表取得并注入；Agent 由 AgentTrigger 部署
@@ -30,6 +40,8 @@ func _ready() -> void:
 	operation_handler.resolve_user_id = transport.network_manager.get_user_id_by_peer
 	if not transport.network_manager.session_established.is_connected(_on_session_established):
 		transport.network_manager.session_established.connect(_on_session_established)
+	if not game_state.all_commands_completed.is_connected(_on_all_commands_completed_snapshots):
+		game_state.all_commands_completed.connect(_on_all_commands_completed_snapshots)
 ## 会话建立回调：清除该用户的客户端序号记录，允许重连/新会话从 1 重新计数
 ## @signal_listener
 func _on_session_established(user_id: int, _is_local: bool) -> void:
@@ -40,6 +52,8 @@ func _exit_tree() -> void:
 	signal_disconnect_test()
 	if transport.network_manager.session_established.is_connected(_on_session_established):
 		transport.network_manager.session_established.disconnect(_on_session_established)
+	if game_state.all_commands_completed.is_connected(_on_all_commands_completed_snapshots):
+		game_state.all_commands_completed.disconnect(_on_all_commands_completed_snapshots)
 
 ## 按 2 帧节流驱动命令堆栈（帧控制节奏由架构裁定保留）
 func _process(_delta: float) -> void:
@@ -49,15 +63,101 @@ func _process(_delta: float) -> void:
 		return
 	command_processor.process()
 
+## 在命令处理原子边界抓取快照；非边界返回 null 且不改动任何状态
+## @side_effect
+func capture_snapshot(viewer_user_id: int) -> Variant:
+	if game_state._process_active or not command_processor.is_empty:
+		return null
+	var snapshot: Variant = SnapshotBuilderScript.build(self, viewer_user_id)
+	_last_snapshots[viewer_user_id] = snapshot
+	snapshot_captured.emit(viewer_user_id, snapshot)
+	return snapshot
+
+## 在命令处理原子边界按显式视角（player id 或 Player 实例）抓取快照；独立于用户键空间且不发射广播信号
+## @side_effect
+func capture_snapshot_for_viewer(viewer: Variant) -> Variant:
+	if game_state._process_active or not command_processor.is_empty:
+		return null
+	return SnapshotBuilderScript.build_for_viewer(self, viewer)
+
+## 重连或断线后按不变 player_id 刷新当前 peer，同步重绑操作校验映射并清除旧 peer 映射（new_peer_id<=0 表示断线清空）
+## @side_effect
+func rebind_player_peer(player_id: int, new_peer_id: int) -> int:
+	if player_id <= 0:
+		return 0
+	var player: Player = game_state.player_manager.get_player_by_id(player_id)
+	if player == null:
+		return 0
+	var old_peer_id: int = player.peer_id
+	player.peer_id = new_peer_id
+	operation_handler.rebind_player_peer(old_peer_id, new_peer_id, player.get_id())
+	return player.get_id()
+
+## 对指定玩家应用原子控制权切换（不触碰已入队 CommandBus 命令）
+## @side_effect
+func apply_control_switch(player_id: int, new_peer_id: int) -> int:
+	var player: Player = game_state.player_manager.get_player_by_id(player_id)
+	if player == null:
+		return -1
+	player.peer_id = new_peer_id
+	var new_epoch: int = operation_handler.session_gateway.bump_control_epoch(player_id)
+	if GlobalRegistry.has_singleton(GlobalRegistry.AGENT_MANAGER_TYPE):
+		var agent_manager: AgentManager = GlobalRegistry.get_singleton(GlobalRegistry.AGENT_MANAGER_TYPE) as AgentManager
+		if agent_manager != null:
+			agent_manager.system_module.invalidate_player_decisions(player_id)
+	operation_handler.apply_control_switch(player_id, new_peer_id)
+	return new_epoch
+
+## 请求快照：边界立即抓取，否则排队等下一次命令批次完成
+## @side_effect
+func request_snapshot(viewer_user_id: int) -> Variant:
+	var snapshot: Variant = capture_snapshot(viewer_user_id)
+	if snapshot != null:
+		return snapshot
+	if not _pending_snapshot_viewers.has(viewer_user_id):
+		_pending_snapshot_viewers.append(viewer_user_id)
+	return null
+
+## 取某观察者最近一次成功生成的快照
+## @nullable_pure
+func get_last_snapshot(viewer_user_id: int) -> Variant:
+	return _last_snapshots.get(viewer_user_id, null)
+
+## 全部命令完成（原子边界）：清空待抓取队列
+## @signal_listener
+func _on_all_commands_completed_snapshots(_state: GameState) -> void:
+	if _pending_snapshot_viewers.is_empty():
+		return
+	var viewers: Array[int] = _pending_snapshot_viewers.duplicate()
+	_pending_snapshot_viewers.clear()
+	for viewer_user_id: int in viewers:
+		capture_snapshot(viewer_user_id)
+
 ## 控制台：开始一局游戏；已开始时拒绝
 ## @delegates
 func _start_game() -> void:
 	if game_state.stage_manager.get_current_stage_enum() != -1:
 		GlobalConsole._print("System:Error:c_start未生效。游戏已开始。")
 		return
+	if not game_state.lock_match_id(transport.session_gateway.get_current_match_id()):
+		GlobalConsole._print("System:Error:c_start未生效。match_id 绑定失败。")
+		return
 	var start_event = GameStartCommand.new(command_bus)
 	command_bus.queue_behavior(start_event)
 	GlobalConsole._print("System:游戏开始事件已创建")
+## 正式开局：按房间会话层下发的权威参战席列表建 Player；已开始时拒绝
+## @delegates(GameStartCommand.new)
+func start_match(members: Array) -> bool:
+	if game_state.stage_manager.get_current_stage_enum() != -1:
+		GlobalConsole._print("System:Error:start_match未生效。游戏已开始。")
+		return false
+	if not game_state.lock_match_id(transport.session_gateway.get_current_match_id()):
+		GlobalConsole._print("System:Error:start_match未生效。match_id 已冻结。")
+		return false
+	var start_event: GameStartCommand = GameStartCommand.new(command_bus, &"GameStart", GameStartCommand.Context.new(), members)
+	command_bus.queue_behavior(start_event)
+	GlobalConsole._print("System:正式开局事件已创建")
+	return true
 
 ## 控制台：为当前玩家调试抽牌；处理中或未开局时拒绝
 ## @delegates

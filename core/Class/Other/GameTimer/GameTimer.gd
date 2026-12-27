@@ -7,7 +7,7 @@ func _ready() -> void:
 
 ## 退出场景树时注销，防止注册表残留悬空引用
 func _exit_tree() -> void:
-	GlobalRegistry.unregister_singleton(GlobalRegistry.TIMER_TYPE)
+	GlobalRegistry.unregister_singleton(GlobalRegistry.TIMER_TYPE, self)
 
 ## 服务器端创建计时器（仅服务器调用）
 func timer_create(time: float) -> void:
@@ -38,6 +38,18 @@ func _update_timer_state(time: float, paused_state: bool) -> void:
 	start()
 ## 服务器本地更新暂停状态
 func _update_paused(paused_state: bool) -> void:
+	paused = paused_state
+## 静默恢复快照计时状态：不发 RPC；终局或剩余 <= 0 停止，否则按剩余秒数重启并恢复暂停态
+## @side_effect
+func apply_snapshot_state(remaining: float, paused_state: bool, stopped: bool = false) -> void:
+	if stopped or remaining <= 0.0:
+		wait_time = maxf(remaining, 0.001)
+		stop()
+		paused = paused_state
+		return
+	wait_time = remaining
+	if is_inside_tree():
+		start(remaining)
 	paused = paused_state
 ## RPC：客户端接收创建计时器同步
 @rpc("authority","call_remote", "unreliable_ordered")

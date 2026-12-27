@@ -44,7 +44,7 @@ static func deserialize_from_buffer(buffer: StreamPeerBuffer, pack_overriding: T
 ## @chain_override @side_effect
 func merge(update_pack: ItemPack) -> void:
 	id = update_pack.id
-	if update_pack.version != version + 1 and update_pack.version != 0 and merge_mask != -1:
+	if update_pack.version != version + 1 and update_pack.version != 0 and not update_pack.is_full_update and merge_mask != -1:
 		print("发现版本错误：id:%d,version:%d" % [id, version])
 		return
 	if update_pack.version == 0:
