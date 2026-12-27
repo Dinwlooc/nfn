@@ -33,6 +33,9 @@ signal room_notice_shown(error_code: StringName, text: String)
 ## 正式开局数据已到达（房主装配内核，客户端切对局视图）
 ## @emitter
 signal match_started(data: Variant)
+## 对局结束（提前结束回房）：携带被结束的 match_id
+## @emitter
+signal match_ended(match_id: int)
 ## 服务器侧收到客户端快照请求（由房间外壳为对应用户抓取并单播全量快照）
 ## @emitter
 signal snapshot_requested(user_id: int)
@@ -65,6 +68,8 @@ var match_id: int = 0
 var _last_state_revision: int = -1
 ## 最近一次已应用的开局 id（防重复装配）
 var _applied_match_id: int = 0
+## 最近一次结束的对局 id（拒绝重复结束包与迟到旧局开局包的水位）
+var last_ended_match_id: int = 0
 ## 服务端当前对局开局数据（对局开始至回房/关闭期间有效；null 表示无进行中对局）
 var _active_start_data: Variant = null
 ## 服务端维护的 peer_id → user_id（断线时反查成员）
@@ -110,7 +115,16 @@ func get_room_state() -> Variant:
 ## @pure
 func get_self_user_id() -> int:
 	return self_user_id
+## 房间内当前是否只有房主一名成员（含观战者与成员表）
+## @pure
+func is_host_only() -> bool:
+	if _closing or room_state == null:
+		return false
+	return RoomRulesScript.is_host_only(room_state, get_self_user_id())
 ## 读取启动上下文并启动房间会话：失败时显式记录错误并 emit room_closed
+## 当前是否存在进行中对局（服务端以当前对局数据判定，房主/客户端均以 match_id > 0 表征已开局）
+func is_match_active() -> bool:
+	return _active_start_data != null and match_id > 0
 ## @side_effect
 func start_from_launch_context() -> void:
 	_closing = false
@@ -123,6 +137,7 @@ func start_from_launch_context() -> void:
 	match_id = 0
 	_last_state_revision = -1
 	_applied_match_id = 0
+	last_ended_match_id = 0
 	_active_start_data = null
 	_peer_user_ids.clear()
 	var context: LaunchContext = GlobalRegistry.get_launch_context()
@@ -180,6 +195,8 @@ static func describe_request_error(code: StringName) -> String:
 	match code:
 		&"not_host":
 			return "只有房主可以执行该操作（not_host）"
+		&"not_in_match":
+			return "当前不在对局中（not_in_match）"
 		&"not_ready":
 			return "仍有玩家未准备（not_ready）"
 		&"too_few_seats":
@@ -190,8 +207,6 @@ static func describe_request_error(code: StringName) -> String:
 			return "当前未入座（not_seated）"
 		&"not_spectator":
 			return "当前不在观战席（not_spectator）"
-		&"host_cannot_leave_seat":
-			return "房主不能离开席位（host_cannot_leave_seat）"
 		&"cannot_remove_host":
 			return "不能移除房主（cannot_remove_host）"
 		&"cannot_kick_host":
@@ -204,8 +219,6 @@ static func describe_request_error(code: StringName) -> String:
 			return "席位不存在（seat_not_found）"
 		&"not_ai_seat":
 			return "该席位不是 AI 席（not_ai_seat）"
-		&"invalid_teams":
-			return "启用队伍至少需要 2 支（invalid_teams）"
 		&"team_mode_disabled":
 			return "当前未启用团队战（team_mode_disabled）"
 		&"invalid_team":
@@ -213,7 +226,11 @@ static func describe_request_error(code: StringName) -> String:
 		&"forbidden":
 			return "无权执行该操作（forbidden）"
 		&"invalid_arrangement":
-			return "排座模式无效（invalid_arrangement）"
+			return "座位策略无效（invalid_arrangement）"
+		&"invalid_game_mode":
+			return "游戏模式无效（invalid_game_mode）"
+		&"invalid_team_count":
+			return "队伍数量必须在 2 到最大席位数之间（invalid_team_count）"
 		&"invalid_nickname":
 			return "昵称长度必须为 1 到 32 个字符（invalid_nickname）"
 		&"team_invalid":
@@ -294,17 +311,17 @@ func request_remove_ai(seat_index: int) -> StringName:
 	request.action = RoomRequestDataScript.REMOVE_AI
 	request.seat_index = seat_index
 	return submit_request(request)
-## 请求房主开关团队战
-func request_set_team_mode(enabled: bool) -> StringName:
+## 请求房主切换游戏模式（0 各自为战 / 1 团队战）
+func request_set_game_mode(mode: int) -> StringName:
 	var request: Variant = RoomRequestDataScript.new()
-	request.action = RoomRequestDataScript.SET_TEAM_MODE
-	request.team_mode = enabled
+	request.action = RoomRequestDataScript.SET_GAME_MODE
+	request.game_mode = mode
 	return submit_request(request)
-## 请求房主设置启用队伍列表
-func request_set_team_config(enabled_team_ids: PackedInt32Array) -> StringName:
+## 请求房主设置启用队伍数量（2..max_seat_count）
+func request_set_team_count(count: int) -> StringName:
 	var request: Variant = RoomRequestDataScript.new()
-	request.action = RoomRequestDataScript.SET_TEAM_CONFIG
-	request.enabled_team_ids = enabled_team_ids
+	request.action = RoomRequestDataScript.SET_TEAM_COUNT
+	request.team_count = count
 	return submit_request(request)
 ## 请求设置指定席位阵营
 func request_set_team(seat_index: int, team_id: int) -> StringName:
@@ -329,6 +346,19 @@ func request_take_seat() -> StringName:
 	var request: Variant = RoomRequestDataScript.new()
 	request.action = RoomRequestDataScript.TAKE_SEAT
 	return submit_request(request)
+## 请求房主提前结束当前对局并回房（仅 CREATE 房主局中可调用，重复调用返回 not_in_match）
+func request_end_match() -> StringName:
+	if _closing or _mode != LaunchContext.Mode.CREATE:
+		return &"not_room_ready"
+	if _active_start_data == null or match_id <= 0:
+		return &"not_in_match"
+	var ended_id: int = match_id
+	_mark_match_ended(ended_id)
+	GlobalTransport.rpc_id(0, &"receive_match_end", ended_id)
+	RoomRulesScript.reset_ready_for_new_round(room_state)
+	_broadcast_state()
+	match_ended.emit(ended_id)
+	return &""
 ## 请求房主正式开局（seed_value 为 0 时由服务端随机取种子）
 func request_start_match(seed_value: int = 0) -> StringName:
 	var request: Variant = RoomRequestDataScript.new()
@@ -502,6 +532,7 @@ func _send_match_start_to_user(user_id: int) -> void:
 	var peer_id: int = manager.get_peer_id_by_user(user_id)
 	if peer_id <= 1:
 		return
+	_active_start_data.needs_snapshot = true
 	var data: PackedByteArray = RoomProtocolSerializerScript.serialize(_active_start_data)
 	GlobalTransport.rpc_id(peer_id, &"receive_match_start", data)
 ## 记录服务端 peer → user 映射
@@ -576,10 +607,10 @@ func _apply_action(sender_user_id: int, request: Variant) -> StringName:
 			return RoomRulesScript.add_ai_seat(room_state, sender_user_id)
 		RoomRequestDataScript.REMOVE_AI:
 			return RoomRulesScript.remove_ai_seat(room_state, sender_user_id, request.seat_index)
-		RoomRequestDataScript.SET_TEAM_MODE:
-			return RoomRulesScript.set_team_mode(room_state, sender_user_id, request.team_mode)
-		RoomRequestDataScript.SET_TEAM_CONFIG:
-			return RoomRulesScript.set_team_config(room_state, sender_user_id, request.enabled_team_ids)
+		RoomRequestDataScript.SET_GAME_MODE:
+			return RoomRulesScript.set_game_mode(room_state, sender_user_id, request.game_mode)
+		RoomRequestDataScript.SET_TEAM_COUNT:
+			return RoomRulesScript.set_team_count(room_state, sender_user_id, request.team_count)
 		RoomRequestDataScript.SET_TEAM:
 			return RoomRulesScript.set_seat_team(room_state, sender_user_id, int(room_state.host_user_id), request.seat_index, request.team_id)
 		RoomRequestDataScript.SET_ARRANGEMENT:
@@ -622,13 +653,29 @@ func _process_start_match(sender_user_id: int, request: Variant) -> StringName:
 ## @side_effect
 func _apply_match_start(start_data: Variant) -> void:
 	var start_id: int = int(start_data.match_id)
-	if start_id <= _applied_match_id:
+	if start_id <= _applied_match_id or start_id <= last_ended_match_id:
 		return
 	_applied_match_id = start_id
 	match_id = start_id
 	_clear_match_rebuild_state()
 	GlobalTransport.transport.apply_remote_match_start(start_id)
 	match_started.emit(start_data)
+## 标记对局结束（两端共用）：清局态与重建缓存、记录结束水位并把网关当前对局归零
+func _mark_match_ended(ended_match_id: int) -> void:
+	_active_start_data = null
+	_clear_match_rebuild_state()
+	last_ended_match_id = maxi(last_ended_match_id, ended_match_id)
+	GlobalTransport.transport.apply_remote_match_start(0)
+## 客户端处理服务器广播的提前结束对局：校验当前对局与结束水位，重复或过期包忽略
+## @signal_listener
+func handle_match_end(ended_match_id: int) -> void:
+	if _closing or _mode != LaunchContext.Mode.JOIN:
+		return
+	if match_id <= 0 or ended_match_id != match_id or int(_applied_match_id) != ended_match_id or ended_match_id <= last_ended_match_id:
+		return
+		return
+	_mark_match_ended(ended_match_id)
+	match_ended.emit(ended_match_id)
 ## 渲染请求唯一入口：快照触发静默重建，重建期增量入缓冲，平时交给当前 RenderControl
 ## @signal_listener
 func _on_render_request_received(request: RenderRequest) -> void:

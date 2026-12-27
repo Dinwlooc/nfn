@@ -33,12 +33,12 @@ signal add_ai_requested()
 ## 请求移除指定 AI 席位
 ## @emitter
 signal remove_ai_requested(seat_index: int)
-## 切换团队模式开关
+## 切换游戏模式（0 各自为战 / 1 团队战）
 ## @emitter
-signal team_mode_changed(enabled: bool)
-## 提交启用的队伍 ID 配置
+signal game_mode_changed(mode: int)
+## 变更启用的队伍数量
 ## @emitter
-signal team_config_changed(enabled_team_ids: PackedInt32Array)
+signal team_count_changed(count: int)
 ## 变更指定席位所属队伍
 ## @emitter
 signal team_changed(seat_index: int, team_id: int)
@@ -71,12 +71,10 @@ signal table_clicked()
 @onready var add_ai_button: Button = $ButtonAddAI
 ## 席位数调节器
 @onready var seat_count_spin: SpinBox = $SpinSeatCount
-## 团队模式勾选框
-@onready var team_mode_check: CheckBox = $CheckTeamMode
-## 队伍 ID 编辑框
-@onready var team_ids_edit: LineEdit = $TeamIdsEdit
-## 应用队伍配置按钮
-@onready var apply_teams_button: Button = $ButtonApplyTeams
+## 游戏模式下拉框
+@onready var game_mode_option: OptionButton = $OptionGameMode
+## 队伍数量下拉框
+@onready var team_count_option: OptionButton = $OptionTeamCount
 ## 席位编排模式下拉框
 @onready var arrangement_option: OptionButton = $OptionArrangement
 ## 昵称输入框
@@ -103,12 +101,21 @@ var _self_ready: bool = false
 var _is_syncing: bool = false
 ## 对局是否已开始（开启后大厅仅保留回到牌桌/退出与只读成员列表）
 var _match_running: bool = false
+## 本地玩家是否为房主（对局中决定退出按钮显示“结束游戏”）
+var _self_is_host: bool = false
+## 队伍数量下拉框当前选项上限（用于范围变化时重建）
+var _team_count_max: int = -1
+## 当前列表行按用户 id 索引（供用户锚点解析）
+var _user_rows: Dictionary[int, Control] = {}
+## 按席位索引记录的席位行（含 AI 席，供砸蛋目标锚点）
+var _seat_rows: Dictionary[int, Control] = {}
 
 #==public_methods==
 ## 显示等待房间占位状态；is_host 为真或对局已开始时显示启动/回到牌桌按钮
 ## @side_effect
 func show_lobby(is_host: bool = true) -> void:
 	_ensure_nodes()
+	_self_is_host = is_host
 	visible = true
 	if status_label != null:
 		status_label.text = "等待房间（骨架）" if is_host else "等待房主开始游戏"
@@ -142,6 +149,7 @@ func render_room(view_model: LobbyViewModel) -> void:
 	_ensure_nodes()
 	visible = true
 	_self_ready = view_model.self_ready
+	_self_is_host = view_model.self_is_host
 	_is_syncing = true
 	_render_status_and_actions(view_model)
 	_render_host_controls(view_model)
@@ -189,21 +197,57 @@ func get_table_hitbox_rect() -> Rect2:
 		return Rect2()
 	return Rect2(table_hitbox.position, table_hitbox.size)
 
+## 返回指定用户在当前席位/观战列表行中心的 LobbyLayer 局部坐标；无行或不可见返回 (-1,-1)
+## @pure
+func get_user_anchor_local(user_id: int) -> Vector2:
+	if not _user_rows.has(user_id):
+		return Vector2(-1.0, -1.0)
+	var row: Control = _user_rows[user_id]
+	if row == null or not is_instance_valid(row) or not row.is_visible_in_tree():
+		return Vector2(-1.0, -1.0)
+	var row_center_global: Vector2 = row.get_global_rect().get_center()
+	return get_global_transform().affine_inverse() * row_center_global
+## 返回指定用户席位/观战行在屏幕全局坐标下的尺寸；无行或不可见返回 ZERO
+## @pure
+func get_user_area_size_global(user_id: int) -> Vector2:
+	if not _user_rows.has(user_id):
+		return Vector2.ZERO
+	var row: Control = _user_rows[user_id]
+	if row == null or not is_instance_valid(row) or not row.is_visible_in_tree():
+		return Vector2.ZERO
+	return row.get_global_rect().size
+## 返回指定席位行中心的 LobbyLayer 局部坐标（含 AI 席）；无行或不可见返回 (-1,-1)
+## @pure
+func get_seat_anchor_local(seat_index: int) -> Vector2:
+	if not _seat_rows.has(seat_index):
+		return Vector2(-1.0, -1.0)
+	var row: Control = _seat_rows[seat_index]
+	if row == null or not is_instance_valid(row) or not row.is_visible_in_tree():
+		return Vector2(-1.0, -1.0)
+	var row_center_global: Vector2 = row.get_global_rect().get_center()
+	return get_global_transform().affine_inverse() * row_center_global
+
 ## 切换对局运行中状态（隐藏改配控件、保留只读列表与回到牌桌入口）
 ## @side_effect
-func set_match_running(running: bool) -> void:
+func set_match_running(running: bool, self_is_host: bool = false) -> void:
 	_ensure_nodes()
 	_match_running = running
+	_self_is_host = self_is_host
 	if hint_label != null:
 		hint_label.text = "点击回到牌桌" if running else "点击查看牌桌"
 	if not running:
+		if leave_button != null:
+			leave_button.visible = true
+			leave_button.text = "退出房间"
 		return
 	if start_button != null:
 		start_button.visible = true
 		start_button.text = "回到牌桌"
 	if leave_button != null:
 		leave_button.visible = true
-		leave_button.text = "退出房间"
+		leave_button.text = "结束游戏" if _self_is_host else "退出房间"
+	_hide_config_controls()
+	_apply_readonly_rows()
 	_hide_config_controls()
 	_apply_readonly_rows()
 
@@ -236,12 +280,10 @@ func _ensure_nodes() -> void:
 		add_ai_button = get_node_or_null(^"ButtonAddAI") as Button
 	if seat_count_spin == null:
 		seat_count_spin = get_node_or_null(^"SpinSeatCount") as SpinBox
-	if team_mode_check == null:
-		team_mode_check = get_node_or_null(^"CheckTeamMode") as CheckBox
-	if team_ids_edit == null:
-		team_ids_edit = get_node_or_null(^"TeamIdsEdit") as LineEdit
-	if apply_teams_button == null:
-		apply_teams_button = get_node_or_null(^"ButtonApplyTeams") as Button
+	if game_mode_option == null:
+		game_mode_option = get_node_or_null(^"OptionGameMode") as OptionButton
+	if team_count_option == null:
+		team_count_option = get_node_or_null(^"OptionTeamCount") as OptionButton
 	if arrangement_option == null:
 		arrangement_option = get_node_or_null(^"OptionArrangement") as OptionButton
 	if nickname_edit == null:
@@ -278,10 +320,11 @@ func _connect_static_controls() -> void:
 		add_ai_button.pressed.connect(_on_pressed_add_ai)
 	if seat_count_spin != null:
 		seat_count_spin.value_changed.connect(_on_value_changed_seat_count)
-	if team_mode_check != null:
-		team_mode_check.toggled.connect(_on_toggled_team_mode)
-	if apply_teams_button != null:
-		apply_teams_button.pressed.connect(_on_pressed_apply_teams)
+	if game_mode_option != null:
+		_ensure_game_mode_items()
+		game_mode_option.item_selected.connect(_on_item_selected_game_mode)
+	if team_count_option != null:
+		team_count_option.item_selected.connect(_on_item_selected_team_count)
 	if arrangement_option != null:
 		_ensure_arrangement_items()
 		arrangement_option.item_selected.connect(_on_item_selected_arrangement)
@@ -299,9 +342,8 @@ func _hide_config_controls() -> void:
 		take_seat_button,
 		add_ai_button,
 		seat_count_spin,
-		team_mode_check,
-		team_ids_edit,
-		apply_teams_button,
+		game_mode_option,
+		team_count_option,
 		arrangement_option,
 		nickname_edit,
 		nickname_button,
@@ -335,9 +377,8 @@ func _set_extended_controls_visible(is_visible: bool) -> void:
 		take_seat_button,
 		add_ai_button,
 		seat_count_spin,
-		team_mode_check,
-		team_ids_edit,
-		apply_teams_button,
+		game_mode_option,
+		team_count_option,
 		arrangement_option,
 		nickname_edit,
 		nickname_button,
@@ -369,7 +410,7 @@ func _render_status_and_actions(view_model: LobbyViewModel) -> void:
 		start_button.text = "回到牌桌" if _match_running else "启动游戏"
 	if leave_button != null:
 		leave_button.visible = true
-		leave_button.text = "退出房间"
+		leave_button.text = "结束游戏" if _match_running and _self_is_host else "退出房间"
 	if _match_running:
 		_hide_config_controls()
 		return
@@ -400,20 +441,26 @@ func _render_host_controls(view_model: LobbyViewModel) -> void:
 	if add_ai_button != null:
 		add_ai_button.visible = show_host_controls
 		add_ai_button.text = "添加 AI"
-	if team_mode_check != null:
-		team_mode_check.visible = show_host_controls
-		team_mode_check.set_pressed_no_signal(view_model.team_mode)
-	if team_ids_edit != null:
-		team_ids_edit.visible = show_host_controls
-		if not team_ids_edit.has_focus():
-			team_ids_edit.text = _format_team_ids(view_model.enabled_team_ids)
-	if apply_teams_button != null:
-		apply_teams_button.visible = show_host_controls
-		apply_teams_button.text = "应用队伍"
+	var is_team_mode: bool = view_model.game_mode == 1
+	if game_mode_option != null:
+		game_mode_option.visible = show_host_controls
+		_ensure_game_mode_items()
+		var game_mode_index: int = game_mode_option.get_item_index(view_model.game_mode)
+		if game_mode_index >= 0:
+			game_mode_option.select(game_mode_index)
+	if team_count_option != null:
+		team_count_option.visible = show_host_controls and is_team_mode
+		_ensure_team_count_items(view_model)
+		var team_count: int = clampi(view_model.enabled_team_ids.size(), 2, maxi(2, _team_count_max))
+		var team_count_index: int = team_count_option.get_item_index(team_count)
+		if team_count_index >= 0:
+			team_count_option.select(team_count_index)
 	if arrangement_option != null:
-		arrangement_option.visible = show_host_controls
+		arrangement_option.visible = show_host_controls and is_team_mode
 		_ensure_arrangement_items()
 		var mode_index: int = arrangement_option.get_item_index(view_model.arrangement_mode)
+		if mode_index < 0 and arrangement_option.item_count > 0:
+			mode_index = 0
 		if mode_index >= 0:
 			arrangement_option.select(mode_index)
 
@@ -426,11 +473,16 @@ func _render_seats(view_model: LobbyViewModel) -> void:
 		return
 	seats_container.visible = true
 	_clear_container(seats_container)
+	_user_rows.clear()
+	_seat_rows.clear()
 	for seat_view: LobbySeatView in view_model.seats:
 		if seat_view == null:
 			continue
 		var row: HBoxContainer = _build_seat_row(seat_view, view_model)
 		seats_container.add_child(row)
+		_seat_rows[seat_view.seat_index] = row
+		if seat_view.owner_user_id > 0:
+			_user_rows[seat_view.owner_user_id] = row
 
 ## 渲染动态观战行到 SpectatorsContainer
 ## @side_effect
@@ -446,15 +498,38 @@ func _render_spectators(view_model: LobbyViewModel) -> void:
 			continue
 		var row: HBoxContainer = _build_spectator_row(spectator_view)
 		spectators_container.add_child(row)
+		_user_rows[spectator_view.user_id] = row
 
-## 确保编排模式下拉框具有默认选项
+## 确保游戏模式下拉框具有固定选项
+## @side_effect
+func _ensure_game_mode_items() -> void:
+	if game_mode_option == null:
+		return
+	if game_mode_option.item_count > 0:
+		return
+	game_mode_option.add_item("各自为战", 0)
+	game_mode_option.add_item("团队战", 1)
+
+## 按可用席位数重建队伍数量下拉框选项（范围变化时重建，不重复添加）
+## @side_effect
+func _ensure_team_count_items(view_model: LobbyViewModel) -> void:
+	if team_count_option == null:
+		return
+	var max_team_count: int = maxi(2, mini(8, view_model.max_seat_count))
+	if team_count_option.item_count > 0 and _team_count_max == max_team_count:
+		return
+	team_count_option.clear()
+	_team_count_max = max_team_count
+	for count: int in range(2, max_team_count + 1):
+		team_count_option.add_item("%d 支队伍" % count, count)
+
+## 确保编排模式下拉框具有固定选项（各自为战不含编排策略）
 ## @side_effect
 func _ensure_arrangement_items() -> void:
 	if arrangement_option == null:
 		return
 	if arrangement_option.item_count > 0:
 		return
-	arrangement_option.add_item("各自为战", 0)
 	arrangement_option.add_item("交叉", 1)
 	arrangement_option.add_item("并肩", 2)
 
@@ -476,7 +551,7 @@ func _build_seat_row(seat_view: LobbySeatView, view_model: LobbyViewModel) -> HB
 	row.add_child(info_label)
 	var option_team: OptionButton = OptionButton.new()
 	option_team.name = "OptionTeam"
-	var can_change_team: bool = (not _match_running) and view_model.team_mode and (view_model.self_is_host or seat_view.is_self)
+	var can_change_team: bool = (not _match_running) and view_model.game_mode == 1 and (view_model.self_is_host or seat_view.is_self)
 	option_team.visible = can_change_team
 	_populate_team_options(option_team, view_model.enabled_team_ids, seat_view.team_id)
 	option_team.item_selected.connect(func(index: int) -> void: _on_item_selected_seat_team(index, seat_view.seat_index, option_team))
@@ -558,19 +633,23 @@ func _on_value_changed_seat_count(value: float) -> void:
 		return
 	seat_count_changed.emit(int(value))
 
-## 开关回调：切换团队模式
+## 下拉回调：切换游戏模式
 ## @signal_listener
-func _on_toggled_team_mode(enabled: bool) -> void:
+func _on_item_selected_game_mode(index: int) -> void:
 	if _is_syncing:
 		return
-	team_mode_changed.emit(enabled)
-
-## 按钮回调：解析并提交队伍配置
-## @signal_listener
-func _on_pressed_apply_teams() -> void:
-	if team_ids_edit == null:
+	if game_mode_option == null:
 		return
-	team_config_changed.emit(_parse_team_ids(team_ids_edit.text))
+	game_mode_changed.emit(game_mode_option.get_item_id(index))
+
+## 下拉回调：变更启用队伍数量
+## @signal_listener
+func _on_item_selected_team_count(index: int) -> void:
+	if _is_syncing:
+		return
+	if team_count_option == null:
+		return
+	team_count_changed.emit(team_count_option.get_item_id(index))
 
 ## 下拉回调：变更席位编排模式
 ## @signal_listener
@@ -639,26 +718,3 @@ static func _format_spectator_text(spectator_view: LobbySpectatorView) -> String
 	if spectator_view.is_self:
 		return "%s (我)" % name_part
 	return name_part
-
-## 格式化队伍 ID 列表为逗号分隔文本
-## @pure
-static func _format_team_ids(team_ids: PackedInt32Array) -> String:
-	var parts: PackedStringArray = PackedStringArray()
-	for team_id: int in team_ids:
-		parts.append(str(team_id))
-	return ",".join(parts)
-
-## 解析逗号分隔队伍 ID 文本为整数数组
-## @pure
-static func _parse_team_ids(raw_text: String) -> PackedInt32Array:
-	var result: PackedInt32Array = PackedInt32Array()
-	var normalized: String = raw_text.replace("，", ",")
-	var tokens: PackedStringArray = normalized.split(",")
-	for token: String in tokens:
-		var trimmed: String = token.strip_edges()
-		if trimmed.is_empty():
-			continue
-		if not trimmed.is_valid_int():
-			continue
-		result.append(trimmed.to_int())
-	return result

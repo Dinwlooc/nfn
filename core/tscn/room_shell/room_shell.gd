@@ -30,6 +30,12 @@ const LobbyViewModelScript: Script = preload("res://core/tscn/room_shell/lobby_v
 const SnapshotSerializerScript: Script = preload("res://core/Class/Transport/Serializer/SnapshotSerializer.gd")
 const LobbySeatViewScript: Script = preload("res://core/tscn/room_shell/lobby_seat_view.gd")
 const LobbySpectatorViewScript: Script = preload("res://core/tscn/room_shell/lobby_spectator_view.gd")
+## 交流插件消息数据脚本（预加载常量；无头模式不依赖全局类缓存）
+const PluginMessageScript: Script = preload("res://core/Class/Shared/Plugin/PluginMessageData.gd")
+## 聊天面板场景（M6-2 Worker 产出，由房间外壳装配）
+const ChatPanelScene: PackedScene = preload("res://core/tscn/room_shell/chat_panel/chat_panel.tscn")
+## 抛射砸蛋插件场景（M6-3 Worker 产出，由房间外壳装配）
+const EggPluginScene: PackedScene = preload("res://core/tscn/room_shell/egg_plugin/egg_plugin.tscn")
 
 ## 房间/牌桌视图布局结果结构
 class TableLayoutResult extends RefCounted:
@@ -44,6 +50,9 @@ signal room_error_shown(text: String)
 ## 对局已开始（房主装配内核或客户端切到对局视图）
 ## @emitter
 signal game_started()
+## 对局已结束并回到房间（提前结束或正常回房）
+## @emitter
+signal game_ended()
 ## 视图模式已切换（0=ROOM，1=TABLE）
 ## @emitter
 signal view_mode_changed(mode: int)
@@ -61,6 +70,8 @@ signal view_transition_finished(mode: int)
 @onready var lobby_layer: Control = $LobbyLayer
 ## 房间会话层
 @onready var session_layer: Node = $SessionLayer
+## 常驻插件宿主节点
+@onready var plugin_slot: Node = $PluginSlot
 ## 对局内核装配槽（闲置牌桌与内核共用此装配位）
 @onready var match_slot: Node = $TableFrame/TableViewport/MatchSlot
 
@@ -72,6 +83,8 @@ var _leaving: bool = false
 var _idle_table: Node = null
 ## 是否已启动游戏（防重复装配/重复开局）
 var _started: bool = false
+## 是否存在在途正式开局请求（防连点重复发请求；结束或失败时清除）
+var _start_in_flight: bool = false
 ## 当前视图模式（ROOM=0，TABLE=1）
 var _view_mode: int = ROOM
 ## 当前视图切换 Tween（空或失效表示无进行中转场）
@@ -86,6 +99,22 @@ var _launch_context: LaunchContext = null
 var _pending_snapshot_users: Dictionary[int, bool] = {}
 ## 本局稳定 user_id -> 不可变 player_id 映射（开局按参战席顺序建立，不随死亡漂移）
 var _match_user_player_ids: Dictionary[int, int] = {}
+## 本局稳定最终席位索引 -> player_id 映射（含 AI 席，供 AI 席牌桌锚点）
+var _match_seat_player_ids: Dictionary[int, int] = {}
+## 已装配的聊天面板实例
+var _chat_panel: Control = null
+## 已装配的抛射砸蛋插件实例
+var _egg_plugin: CanvasLayer = null
+## 最近一次有效砸蛋目标用户 id（无悬停目标时回落）
+var _last_egg_target_user_id: int = 0
+## G 键按下是否已转交插件（松开仅在此标记为真时转交，避免抢走文本输入）
+var _egg_projectile_key_forwarded: bool = false
+## 中键按下是否已转交插件（松开仅在此标记为真时转交）
+var _egg_activation_forwarded: bool = false
+## 用户锚点无效时的返回哨兵（离线、不可见或无提供者）
+const INVALID_USER_ANCHOR: Vector2 = Vector2(-1.0, -1.0)
+## 按视图模式登记的用户锚点提供者（ROOM/TABLE -> Callable，返回本层局部坐标）
+var _anchor_providers: Dictionary[int, Callable] = {}
 
 ## 就绪：切 EXPAND、标记托管、隐藏连接中内容、装闲置牌桌并启动会话
 ## @side_effect
@@ -96,7 +125,7 @@ func _ready() -> void:
 	_launch_context.room_shell_hosted = true
 	lobby_layer.visible = false
 	table_frame.visible = false
-	lobby_layer.leave_requested.connect(request_leave)
+	lobby_layer.leave_requested.connect(_on_leave_requested)
 	lobby_layer.start_requested.connect(_on_start_requested)
 	lobby_layer.table_clicked.connect(_on_table_clicked)
 	lobby_layer.ready_toggled.connect(_on_ready_toggled)
@@ -106,8 +135,8 @@ func _ready() -> void:
 	lobby_layer.seat_count_changed.connect(_on_seat_count_changed)
 	lobby_layer.add_ai_requested.connect(_on_add_ai_requested)
 	lobby_layer.remove_ai_requested.connect(_on_remove_ai_requested)
-	lobby_layer.team_mode_changed.connect(_on_team_mode_changed)
-	lobby_layer.team_config_changed.connect(_on_team_config_changed)
+	lobby_layer.game_mode_changed.connect(_on_game_mode_changed)
+	lobby_layer.team_count_changed.connect(_on_team_count_changed)
 	lobby_layer.team_changed.connect(_on_team_changed)
 	lobby_layer.arrangement_mode_changed.connect(_on_arrangement_mode_changed)
 	lobby_layer.nickname_submitted.connect(_on_nickname_submitted)
@@ -116,11 +145,17 @@ func _ready() -> void:
 	session_layer.room_state_changed.connect(_on_room_state_changed)
 	session_layer.room_notice_shown.connect(_on_room_notice_shown)
 	session_layer.match_started.connect(_on_match_started)
+	session_layer.match_ended.connect(_on_match_ended)
+	if not GlobalConsole.c_start.is_connected(_on_click_start_requested):
+		GlobalConsole.c_start.connect(_on_click_start_requested)
 	session_layer.rebuild_slot_callback = rebuild_match_slot
 	session_layer.snapshot_requested.connect(_on_snapshot_requested)
 	session_layer.player_rebind_requested.connect(_on_player_rebind_requested)
 	session_layer.control_switch_requested.connect(_on_control_switch_requested)
+	register_user_anchor_provider(ROOM, Callable(self, "_resolve_lobby_user_anchor_local"))
+	register_user_anchor_provider(TABLE, Callable(self, "_resolve_table_user_anchor_local"))
 	_instantiate_idle_table()
+	_mount_plugins()
 	if not get_viewport().size_changed.is_connected(_on_viewport_size_changed):
 		get_viewport().size_changed.connect(_on_viewport_size_changed)
 	_sync_table_input_mode()
@@ -131,31 +166,59 @@ func _ready() -> void:
 ## @side_effect
 func _exit_tree() -> void:
 	_kill_view_tween()
+	_start_in_flight = false
+	if GlobalConsole.c_start.is_connected(_on_click_start_requested):
+		GlobalConsole.c_start.disconnect(_on_click_start_requested)
 	if _launch_context != null:
+		_launch_context.set_room_shell_click_start(false)
 		_launch_context.room_shell_hosted = false
 	if is_instance_valid(get_window()):
 		get_window().content_scale_aspect = _previous_aspect
 	if is_instance_valid(get_viewport()) and get_viewport().size_changed.is_connected(_on_viewport_size_changed):
 		get_viewport().size_changed.disconnect(_on_viewport_size_changed)
 
-## 处理 ESC 键：LineEdit 聚焦时仅失焦；TABLE 模式下退回 ROOM；ROOM 模式下不处理
+## 处理交互行为轮盘输入（在 GUI 之前接管中键/G 键与右键/指针，避免牌桌与面板控件吞掉鼠标事件）
+## @side_effect
+func _input(event: InputEvent) -> void:
+	if not _handle_egg_input(event):
+		return
+	get_viewport().set_input_as_handled()
+
+## 处理全局快捷键：ESC 分级为关轮盘→收起聊天→失焦输入→TABLE 退回 ROOM；T/Enter 开关聊天窗口
 ## @side_effect
 func _unhandled_input(event: InputEvent) -> void:
 	var key_event: InputEventKey = event as InputEventKey
 	if key_event == null:
 		return
-	if key_event.keycode != KEY_ESCAPE or not key_event.pressed or key_event.echo:
+	if not key_event.pressed or key_event.echo:
 		return
 	var viewport: Viewport = get_viewport()
 	if viewport == null:
 		return
 	var focus_owner: Control = viewport.gui_get_focus_owner()
-	if focus_owner is LineEdit:
-		focus_owner.release_focus()
-		viewport.set_input_as_handled()
+	if key_event.keycode == KEY_ESCAPE:
+		if _chat_panel != null and _chat_panel.has_method("is_open") and bool(_chat_panel.is_open()):
+			_chat_panel.close_panel()
+			viewport.set_input_as_handled()
+			return
+		if focus_owner is LineEdit:
+			focus_owner.release_focus()
+			viewport.set_input_as_handled()
+			return
+		if _view_mode == TABLE and not _leaving:
+			set_view_mode(ROOM, true)
+			viewport.set_input_as_handled()
 		return
-	if _view_mode == TABLE and not _leaving:
-		set_view_mode(ROOM, true)
+	if key_event.keycode == KEY_T or key_event.keycode == KEY_ENTER or key_event.keycode == KEY_KP_ENTER:
+		if _is_text_input_focused():
+			return
+		if _chat_panel == null or not _chat_panel.has_method("toggle_panel"):
+			return
+		if bool(_chat_panel.is_open()):
+			_chat_panel.close_panel()
+			viewport.set_input_as_handled()
+			return
+		_chat_panel.open_panel()
 		viewport.set_input_as_handled()
 
 ## 请求离开房间（房主离开即解散房间）
@@ -164,6 +227,67 @@ func request_leave() -> void:
 	if _leaving:
 		return
 	session_layer.leave_room(&"left")
+## 大厅离开按钮请求：局中房主改为提前结束对局回房，其余保持离开房间回主菜单
+## @signal_listener
+func _on_leave_requested() -> void:
+	if _leaving:
+		return
+	if _started and session_layer.is_host() and session_layer.is_match_active():
+		_stop_active_system()
+		session_layer.request_end_match()
+		return
+	request_leave()
+## 停止当前对局内核处理（幂等）：停命令栈与计时器并断开调试指令，随后由回房卸载
+## @side_effect
+func _stop_active_system() -> void:
+	if _idle_table == null:
+		return
+	var system: Node = _idle_table.get_node_or_null("System")
+	if system != null and system.has_method(&"shutdown_match"):
+		system.shutdown_match()
+## 当前是否满足仅房主牌桌点击启动：未开局、本地房主、房间内仅房主、已连接且无在途启动
+func can_click_start() -> bool:
+	if _leaving or _started or _start_in_flight:
+		return false
+	if not session_layer.is_host():
+		return false
+	if GlobalTransport.network_manager.connection_state != NetworkManager.ConnectionState.CONNECTED:
+		return false
+	return session_layer.is_host_only()
+## 同步 LaunchContext 仅房主点击启动标志（提示文本与启动区启停监听该标志）
+## @side_effect
+func _sync_room_click_start() -> void:
+	if _launch_context == null:
+		return
+	_launch_context.set_room_shell_click_start(can_click_start())
+## 牌桌启动区点击（GlobalConsole.c_start）：仅房主独自在房且未开局时转为正式开局请求
+## @signal_listener
+func _on_click_start_requested() -> void:
+	if not can_click_start():
+		return
+	start_game()
+## 对局结束（房主提前结束或服务器广播）：停机卸载内核、重置牌桌并回到房间
+## @signal_listener
+func _on_match_ended(_ended_match_id: int) -> void:
+	if _leaving or not _started:
+		return
+	_stop_active_system()
+	_started = false
+	_start_in_flight = false
+	_match_user_player_ids.clear()
+	_match_seat_player_ids.clear()
+	_pending_snapshot_users.clear()
+	_kill_view_tween()
+	rebuild_match_slot()
+	table_frame.visible = true
+	lobby_layer.set_match_running(false, session_layer.is_host())
+	if session_layer.room_state != null:
+		_render_room_state()
+	_sync_room_click_start()
+	set_view_mode(ROOM, true)
+	_sync_table_input_mode()
+	_layout_table_frame(get_viewport_rect().size)
+	game_ended.emit()
 
 ## 切换 ROOM/TABLE 视图模式（支持缓动与重入打断继续）
 ## @side_effect
@@ -206,6 +330,29 @@ func finish_view_transition() -> void:
 	_apply_final_view_state(_view_mode)
 	view_transition_finished.emit(_view_mode)
 
+## 注册某视图模式的用户锚点提供者（提供者返回本层局部坐标；无效返回 (-1,-1)）
+## @side_effect
+func register_user_anchor_provider(view_mode: int, provider: Callable) -> void:
+	_anchor_providers[view_mode] = provider
+## 解析用户在屏幕（全局画布）坐标系中的锚点；离线、不可见或无提供者返回 INVALID_USER_ANCHOR
+## @pure
+func resolve_user_anchor(user_id: int) -> Vector2:
+	if user_id <= 0:
+		return INVALID_USER_ANCHOR
+	if not _anchor_providers.has(_view_mode):
+		return INVALID_USER_ANCHOR
+	var provider: Callable = _anchor_providers[_view_mode]
+	if not provider.is_valid():
+		return INVALID_USER_ANCHOR
+	var local_anchor: Vector2 = provider.call(user_id)
+	if local_anchor.x < 0.0 or local_anchor.y < 0.0:
+		return INVALID_USER_ANCHOR
+	if _view_mode == TABLE:
+		return table_frame.get_global_transform() * local_anchor
+	if _view_mode == ROOM:
+		return lobby_layer.get_global_transform() * local_anchor
+	return INVALID_USER_ANCHOR
+
 ## 实例化闲置牌桌到 MatchSlot（main_game 托管模式不装配 System）
 ## @factory
 func _instantiate_idle_table() -> void:
@@ -233,6 +380,8 @@ func _on_viewport_size_changed() -> void:
 	var was_transitioning: bool = is_view_transitioning()
 	_kill_view_tween()
 	_layout_table_frame(get_viewport_rect().size)
+	if _chat_panel != null and _chat_panel.has_method("set_drag_bounds"):
+		_chat_panel.set_drag_bounds(Rect2(Vector2.ZERO, get_viewport_rect().size))
 	if was_transitioning:
 		view_transition_finished.emit(_view_mode)
 
@@ -377,10 +526,10 @@ func _apply_final_chrome_state(mode: int) -> void:
 		_room_state_dirty = false
 		_render_room_state()
 
-## 按开局状态与当前视图模式同步牌桌输入拦截规则
+## 按开局状态与当前视图模式同步牌桌输入拦截规则（TABLE 且可点击启动时允许牌桌接收第二击）
 ## @side_effect
 func _sync_table_input_mode() -> void:
-	var allow_table_input: bool = _started and _view_mode == TABLE
+	var allow_table_input: bool = (_started and _view_mode == TABLE) or (_view_mode == TABLE and can_click_start())
 	table_frame.mouse_filter = Control.MOUSE_FILTER_STOP if allow_table_input else Control.MOUSE_FILTER_IGNORE
 	table_viewport.handle_input_locally = allow_table_input
 
@@ -393,16 +542,17 @@ func _on_room_ready(mode: LaunchContext.Mode) -> void:
 	_view_mode = ROOM
 	_room_state_dirty = false
 	table_frame.visible = true
-	lobby_layer.set_match_running(false)
+	lobby_layer.set_match_running(false, session_layer.is_host())
 	if session_layer.room_state == null:
 		lobby_layer.show_lobby(mode == LaunchContext.Mode.CREATE)
 	if session_layer.room_state != null:
 		_render_room_state()
 	room_stage.play_expand_hook()
+	_sync_room_click_start()
 	_sync_table_input_mode()
 	_layout_table_frame(get_viewport_rect().size)
 
-## 点击缩置牌桌热区回调：从 ROOM 缓动切至 TABLE
+## 点击缩置牌桌热区回调：从 ROOM 缓动切至 TABLE（仅房主二次点击牌桌中心才启动）
 ## @signal_listener
 func _on_table_clicked() -> void:
 	if _leaving:
@@ -419,10 +569,10 @@ func _on_start_requested() -> void:
 		return
 	start_game()
 
-## 房主请求正式开局（幂等）；仅 CREATE 且连接就绪可调用
+## 房主请求正式开局（幂等且单在途）；仅 CREATE 且连接就绪可调用
 ## @delegates(SessionLayer.request_start_match)
 func start_game() -> bool:
-	if _leaving or _started:
+	if _leaving or _started or _start_in_flight:
 		return false
 	if session_layer.get_mode() != LaunchContext.Mode.CREATE:
 		return false
@@ -430,23 +580,43 @@ func start_game() -> bool:
 		return false
 	if GlobalTransport.network_manager.connection_state != NetworkManager.ConnectionState.CONNECTED:
 		return false
+	_start_in_flight = true
+	_sync_room_click_start()
 	var error_code: StringName = session_layer.request_start_match()
+	if error_code != &"" or not _started:
+		_start_in_flight = false
+		_sync_room_click_start()
 	return error_code == &"" and _started
 
+## 判断 JOIN 客机收到开局后是否需要请求全量快照：仅中途加入/重连补发的开局（needs_snapshot=true）需要，完整开局直接消费与主机同序的渲染请求流
+## @pure
+func should_request_snapshot_for_start(data: Variant) -> bool:
+	if session_layer == null or session_layer.get_mode() != LaunchContext.Mode.JOIN:
+		return false
+	return data != null and bool(data.needs_snapshot)
 ## 收到正式开局数据：房主装配 System 并按权威参战席开局，随后缓动进入 TABLE 视图
 ## @signal_listener
 func _on_match_started(data: Variant) -> void:
 	if _leaving or _started:
 		return
 	_started = true
+	_start_in_flight = false
+	_sync_room_click_start()
 	table_frame.visible = true
-	lobby_layer.set_match_running(true)
-	if session_layer.get_mode() == LaunchContext.Mode.CREATE:
-		_match_user_player_ids.clear()
+	lobby_layer.set_match_running(true, session_layer.is_host())
+	if session_layer.room_state != null:
+		_render_room_state()
+	_match_user_player_ids.clear()
+	_match_seat_player_ids.clear()
+	if data != null and data.members != null:
 		for member_index: int in range(data.members.size()):
 			var member: Variant = data.members[member_index]
-			if member != null and int(member.owner_user_id) > 0:
+			if member == null:
+				continue
+			_match_seat_player_ids[int(member.seat_index)] = 2 + member_index
+			if int(member.owner_user_id) > 0:
 				_match_user_player_ids[int(member.owner_user_id)] = 2 + member_index
+	if session_layer.get_mode() == LaunchContext.Mode.CREATE:
 		if _idle_table != null and _idle_table.has_method(&"mount_system"):
 			_idle_table.mount_system()
 		GlobalTransport.transport.apply_remote_match_start(int(data.match_id))
@@ -456,7 +626,7 @@ func _on_match_started(data: Variant) -> void:
 				system.snapshot_captured.connect(_on_system_snapshot_captured)
 			system.start_match(data.members)
 	set_view_mode(TABLE, true)
-	if session_layer.get_mode() == LaunchContext.Mode.JOIN:
+	if should_request_snapshot_for_start(data):
 		session_layer.request_match_snapshot()
 	game_started.emit()
 ## 服务器侧收到快照请求：登记待发并请求在原子边界抓取快照
@@ -513,6 +683,7 @@ func _send_match_snapshot(user_id: int, snapshot: Variant) -> void:
 ## 房间态变化：离开或牌桌未就绪时跳过；非 ROOM 态或转场中仅记脏，落回 ROOM 终态时补渲染
 ## @signal_listener
 func _on_room_state_changed(_state: Variant) -> void:
+	_sync_room_click_start()
 	if _leaving or not table_frame.visible:
 		return
 	if _view_mode != ROOM or is_view_transitioning():
@@ -541,7 +712,7 @@ func _build_lobby_view_model(state: Variant) -> Variant:
 	vm.self_user_id = self_id
 	vm.self_is_host = self_is_host
 	vm.max_seat_count = int(state.max_seat_count)
-	vm.team_mode = bool(state.team_mode)
+	vm.game_mode = int(state.game_mode)
 	vm.enabled_team_ids = state.enabled_team_ids
 	vm.arrangement_mode = int(state.arrangement_mode)
 	vm.self_ready = false
@@ -621,14 +792,14 @@ func _on_add_ai_requested() -> void:
 ## @signal_listener
 func _on_remove_ai_requested(seat_index: int) -> void:
 	session_layer.request_remove_ai(seat_index)
-## 团队战开关请求
+## 游戏模式切换请求
 ## @signal_listener
-func _on_team_mode_changed(enabled: bool) -> void:
-	session_layer.request_set_team_mode(enabled)
-## 启用队伍列表请求
+func _on_game_mode_changed(mode: int) -> void:
+	session_layer.request_set_game_mode(mode)
+## 队伍数量变更请求
 ## @signal_listener
-func _on_team_config_changed(enabled_team_ids: PackedInt32Array) -> void:
-	session_layer.request_set_team_config(enabled_team_ids)
+func _on_team_count_changed(count: int) -> void:
+	session_layer.request_set_team_count(count)
 ## 席位阵营变更请求
 ## @signal_listener
 func _on_team_changed(seat_index: int, team_id: int) -> void:
@@ -648,6 +819,17 @@ func _on_room_closed(reason: StringName) -> void:
 	if _leaving:
 		return
 	_leaving = true
+	if _chat_panel != null:
+		_chat_panel.clear_messages()
+		if _chat_panel.has_method("close_panel"):
+			_chat_panel.close_panel()
+	if _egg_plugin != null:
+		if _egg_plugin.has_method("cancel_wheel"):
+			_egg_plugin.cancel_wheel()
+		if _egg_plugin.has_method("finish_all_projectiles"):
+			_egg_plugin.finish_all_projectiles()
+	_start_in_flight = false
+	_sync_room_click_start()
 	_kill_view_tween()
 	if reason == &"left":
 		lobby_layer.visible = false
@@ -670,3 +852,441 @@ func _return_to_menu() -> void:
 	while GlobalTransition._is_fading():
 		await get_tree().process_frame
 	GlobalTransition.change_scene_with_transition(MENU_SCENE)
+
+## 大厅默认锚点提供者：返回用户在席位/观战列表行中心的 LobbyLayer 局部坐标
+## @pure
+func _resolve_lobby_user_anchor_local(user_id: int) -> Vector2:
+	if lobby_layer == null or not lobby_layer.visible:
+		return INVALID_USER_ANCHOR
+	if not lobby_layer.has_method("get_user_anchor_local"):
+		return INVALID_USER_ANCHOR
+	return lobby_layer.get_user_anchor_local(user_id)
+## 牌桌默认锚点提供者：返回该用户在玩家卡面中心的牌桌子视口局部坐标；观战者回落底部观战锚点，离线返回无效
+## @pure
+func _resolve_table_user_anchor_local(user_id: int) -> Vector2:
+	if plugin_slot == null or not plugin_slot.is_room_member(user_id):
+		return INVALID_USER_ANCHOR
+	var player_id: int = int(_match_user_player_ids.get(user_id, 0))
+	if player_id <= 0:
+		return Vector2(TABLE_SIZE.x * 0.5, TABLE_SIZE.y - 24.0)
+	return _resolve_table_player_anchor_local(player_id)
+## 按玩家 id 返回玩家卡面中心的牌桌子视口局部坐标；玩家卡不存在或不可见返回无效
+## @pure
+func _resolve_table_player_anchor_local(player_id: int) -> Vector2:
+	var render_control: RenderControl = _resolve_current_render_control()
+	if render_control == null or render_control.render_context == null:
+		return INVALID_USER_ANCHOR
+	var players_area: ItemRenderArea = render_control.render_context.get_players_area()
+	if players_area == null or not players_area.is_visible_in_tree():
+		return INVALID_USER_ANCHOR
+	for raw_item: RenderItem in players_area.items_pool:
+		if raw_item == null or not is_instance_valid(raw_item):
+			continue
+		if raw_item.data == null or int(raw_item.data.get_id()) != player_id:
+			continue
+		if not raw_item.is_visible_in_tree():
+			continue
+		return raw_item.get_global_rect().get_center()
+	return INVALID_USER_ANCHOR
+## 解析砸蛋目标玩家的 RenderItem/大厅行区域屏幕尺寸；解析不到返回 ZERO（插件使用兜底尺寸）
+## @pure
+func _resolve_egg_target_area_size(target_key: int) -> Vector2:
+	if target_key < 0:
+		return _resolve_match_player_area_size(-target_key)
+	if target_key > 0 and _started and _view_mode == TABLE:
+		var player_id: int = int(_match_user_player_ids.get(target_key, 0))
+		if player_id > 0:
+			return _resolve_match_player_area_size(player_id)
+	if target_key > 0 and lobby_layer != null and lobby_layer.has_method("get_user_area_size_global"):
+		return lobby_layer.get_user_area_size_global(target_key)
+	return Vector2.ZERO
+## 解析对局玩家在牌桌区的 RenderItem 屏幕尺寸（子视口局部矩形乘以牌桌全局缩放）；找不到返回 ZERO
+## @pure
+func _resolve_match_player_area_size(player_id: int) -> Vector2:
+	if player_id <= 0:
+		return Vector2.ZERO
+	var render_control: RenderControl = _resolve_current_render_control()
+	if render_control == null or render_control.render_context == null:
+		return Vector2.ZERO
+	var players_area: ItemRenderArea = render_control.render_context.get_players_area()
+	if players_area == null or not players_area.is_visible_in_tree():
+		return Vector2.ZERO
+	for raw_item: RenderItem in players_area.items_pool:
+		if raw_item == null or not is_instance_valid(raw_item):
+			continue
+		if raw_item.data == null or int(raw_item.data.get_id()) != player_id:
+			continue
+		if not raw_item.is_visible_in_tree():
+			continue
+		var local_rect_size: Vector2 = raw_item.get_global_rect().size
+		var table_scale: Vector2 = table_frame.get_global_transform().get_scale().abs()
+		return Vector2(local_rect_size.x * absf(table_scale.x), local_rect_size.y * absf(table_scale.y))
+	return Vector2.ZERO
+## 取当前 MatchSlot 内的 RenderControl（闲置牌桌或已装配内核）
+## @nullable_pure
+func _resolve_current_render_control() -> RenderControl:
+	if match_slot == null:
+		return null
+	for child: Node in match_slot.get_children():
+		var render_control: RenderControl = child.get_node_or_null("Control") as RenderControl
+		if render_control != null:
+			return render_control
+	return null
+## 装配常驻交流插件：聊天面板默认隐藏可拖动、抛射砸蛋插件挂在 PluginSlot，并接线到插件消息宿主与本地批次调度
+## @side_effect
+func _mount_plugins() -> void:
+	if plugin_slot == null:
+		return
+	_chat_panel = ChatPanelScene.instantiate() as Control
+	if _chat_panel != null:
+		plugin_slot.add_child(_chat_panel)
+		_chat_panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+		var viewport_size: Vector2 = get_viewport_rect().size
+		_chat_panel.size = Vector2(420.0, 260.0)
+		_chat_panel.position = Vector2(24.0, maxf(16.0, viewport_size.y - 300.0))
+		if _chat_panel.has_method("set_drag_bounds"):
+			_chat_panel.set_drag_bounds(Rect2(Vector2.ZERO, viewport_size))
+		_chat_panel.message_submitted.connect(_on_chat_message_submitted)
+	_egg_plugin = EggPluginScene.instantiate() as CanvasLayer
+	if _egg_plugin != null:
+		plugin_slot.add_child(_egg_plugin)
+		if _egg_plugin.has_signal("behavior_released"):
+			_egg_plugin.behavior_released.connect(_on_egg_behavior_released)
+		if _egg_plugin.has_signal("projectile_released"):
+			_egg_plugin.projectile_released.connect(_on_egg_projectile_released)
+	if plugin_slot.has_signal("plugin_message_received"):
+		plugin_slot.plugin_message_received.connect(_on_plugin_message_received)
+	if plugin_slot.has_signal("plugin_history_resynced"):
+		plugin_slot.plugin_history_resynced.connect(_on_plugin_history_resynced)
+	if plugin_slot.has_signal("local_egg_batch_ready"):
+		plugin_slot.local_egg_batch_ready.connect(_on_local_egg_batch_ready)
+## 聊天面板提交回调：把文本交给插件宿主发送
+## @signal_listener
+func _on_chat_message_submitted(text: String) -> void:
+	if plugin_slot == null:
+		return
+	plugin_slot.request_send_chat(text)
+## 插件消息到达本端：聊天追加到面板，砸蛋按双方锚点启动抛射
+## @signal_listener
+func _on_plugin_message_received(message: Variant) -> void:
+	if message == null:
+		return
+	if int(message.kind) == int(PluginMessageScript.KIND_CHAT):
+		_append_chat_message(message)
+		return
+	_launch_egg_message(message)
+## 聊天历史补发回调：按顺序追加到聊天面板
+## @signal_listener
+func _on_plugin_history_resynced(history: Array) -> void:
+	for raw_message: Variant in history:
+		if raw_message == null:
+			continue
+		if int(raw_message.kind) == int(PluginMessageScript.KIND_CHAT):
+			_append_chat_message(raw_message)
+## 把一条聊天消息消息追加到面板（发送者标签取权威成员名，缺失回落 PlayerN）
+## @side_effect
+func _append_chat_message(message: Variant) -> void:
+	if _chat_panel == null:
+		return
+	_chat_panel.append_message(_plugin_sender_label(int(message.sender_user_id)), String(message.text))
+## 启动砸蛋抛射：发送者走用户锚点，目标按目标键（user_id 或 AI 席）解析锚点；任一方无效则跳过；批次按 count 均摊
+## @side_effect
+func _launch_egg_message(message: Variant) -> void:
+	if _egg_plugin == null:
+		return
+	var sender_anchor: Vector2 = resolve_user_anchor(int(message.sender_user_id))
+	var target_key: int = int(message.target_user_id)
+	if target_key <= 0 and int(message.target_player_id) > 0:
+		target_key = -int(message.target_player_id)
+	var target_anchor: Vector2 = _resolve_egg_anchor(target_key)
+	if sender_anchor == INVALID_USER_ANCHOR or target_anchor == INVALID_USER_ANCHOR:
+		return
+	var count: int = clampi(int(message.count), 1, 10)
+	if _egg_plugin.has_method("launch_egg_batch"):
+		var target_area_size: Vector2 = _resolve_egg_target_area_size(target_key)
+		_egg_plugin.launch_egg_batch(int(message.item_id), sender_anchor, target_anchor, count, hash(int(message.sender_user_id)) & 0x7fffffff, target_area_size)
+		return
+	_egg_plugin.launch_egg(int(message.item_id), sender_anchor, target_anchor)
+## 读取插件消息发送者的展示名
+## @pure
+func _plugin_sender_label(user_id: int) -> String:
+	var state: Variant = session_layer.get_room_state() if session_layer != null else null
+	if state != null and state.member_names.has(user_id):
+		return String(state.member_names[user_id])
+	return "Player%d" % user_id
+## 当前是否存在聚焦中的文本输入控件（LineEdit/TextEdit）
+## @pure
+func _is_text_input_focused() -> bool:
+	var viewport: Viewport = get_viewport()
+	if viewport == null:
+		return false
+	var focus_owner: Control = viewport.gui_get_focus_owner()
+	return focus_owner is LineEdit or focus_owner is TextEdit
+
+## 本端用户 id（会话层未就绪时回落房主 1）
+## @pure
+func _local_user_id() -> int:
+	if session_layer != null and session_layer.has_method("get_self_user_id"):
+		var self_id: int = int(session_layer.get_self_user_id())
+		if self_id > 0:
+			return self_id
+	return 1
+
+## 当前是否处于卡牌拖拽中（拖拽期间屏蔽 G/中键 交互快捷键）
+## @pure
+func _is_card_dragging() -> bool:
+	var render_control: RenderControl = _resolve_current_render_control()
+	if render_control == null or render_control.render_context == null:
+		return false
+	return render_control.render_context.get_dragged_card() != null
+
+## 处理交互行为轮盘输入（中键长按开总轮盘/短按释放行为，G 长按开投掷物子轮盘/短按释放投掷物，ESC/右键取消）；返回是否已消费事件
+## @side_effect
+func _handle_egg_input(event: InputEvent) -> bool:
+	if _egg_plugin == null or not _egg_plugin.has_method("is_wheel_open"):
+		return false
+	var wheel_open: bool = bool(_egg_plugin.is_wheel_open())
+	var key_event: InputEventKey = event as InputEventKey
+	if key_event != null:
+		if key_event.keycode == KEY_ESCAPE and key_event.pressed and not key_event.echo and wheel_open:
+			if _egg_plugin.has_method("cancel_wheel"):
+				_egg_plugin.cancel_wheel()
+			get_viewport().set_input_as_handled()
+			return true
+		if key_event.keycode == KEY_G and not key_event.echo:
+			return _handle_egg_projectile_key(key_event.pressed)
+	var motion_event: InputEventMouseMotion = event as InputEventMouseMotion
+	if motion_event != null:
+		if wheel_open and _egg_plugin.has_method("update_wheel_pointer"):
+			_egg_plugin.update_wheel_pointer(_mouse_screen_pos())
+		return false
+	var button_event: InputEventMouseButton = event as InputEventMouseButton
+	if button_event != null:
+		if button_event.button_index == MOUSE_BUTTON_RIGHT and button_event.pressed and wheel_open:
+			if _egg_plugin.has_method("cancel_wheel"):
+				_egg_plugin.cancel_wheel()
+			get_viewport().set_input_as_handled()
+			return true
+		if button_event.button_index == MOUSE_BUTTON_MIDDLE:
+			return _handle_egg_activation_button(button_event.pressed)
+	return false
+
+## 处理 G 键按下/松开：按下过滤文本输入与卡牌拖拽后转交插件，松开仅在按下已转交时消费并转交
+## @side_effect
+func _handle_egg_projectile_key(pressed: bool) -> bool:
+	if pressed:
+		if _is_text_input_focused() or _is_card_dragging():
+			return false
+		if not _egg_plugin.has_method("handle_projectile_key_down"):
+			return false
+		_egg_projectile_key_forwarded = true
+		_egg_plugin.handle_projectile_key_down(_mouse_screen_pos())
+		get_viewport().set_input_as_handled()
+		return true
+	if not _egg_projectile_key_forwarded:
+		return false
+	_egg_projectile_key_forwarded = false
+	if _egg_plugin.has_method("handle_projectile_key_up"):
+		_egg_plugin.handle_projectile_key_up(_mouse_screen_pos())
+	get_viewport().set_input_as_handled()
+	return true
+
+## 处理鼠标中键按下/松开：按下过滤文本输入与卡牌拖拽后转交插件，松开仅在按下已转交时消费并转交
+## @side_effect
+func _handle_egg_activation_button(pressed: bool) -> bool:
+	if pressed:
+		if _is_text_input_focused() or _is_card_dragging():
+			return false
+		if not _egg_plugin.has_method("handle_activation_button_down"):
+			return false
+		_egg_activation_forwarded = true
+		_egg_plugin.handle_activation_button_down(_mouse_screen_pos())
+		get_viewport().set_input_as_handled()
+		return true
+	if not _egg_activation_forwarded:
+		return false
+	_egg_activation_forwarded = false
+	if _egg_plugin.has_method("handle_activation_button_up"):
+		_egg_plugin.handle_activation_button_up(_mouse_screen_pos())
+	get_viewport().set_input_as_handled()
+	return true
+
+## 插件行为释放回调：标点、表情走占位框架，投掷物复用投掷提交
+## @signal_listener
+func _on_egg_behavior_released(behavior: int) -> void:
+	if _egg_plugin == null:
+		return
+	match behavior:
+		0:
+			_release_ping_behavior()
+		1:
+			_release_emote_behavior()
+		2:
+			_handle_projectile_release(int(_egg_plugin.get_selected_item_id()))
+		_:
+			pass
+
+## 插件投掷物释放回调：按当前选中道具提交投掷
+## @signal_listener
+func _on_egg_projectile_released(item_id: int) -> void:
+	_handle_projectile_release(item_id)
+
+## 按选中道具提交投掷到解析出的目标
+## @side_effect
+func _handle_projectile_release(item_id: int) -> void:
+	var target_key: int = resolve_egg_target()
+	if target_key == 0:
+		return
+	submit_egg_throw(target_key, item_id)
+
+## 标点行为占位：在公开目标锚点或当前指针位置落点标点
+## @side_effect
+func _release_ping_behavior() -> void:
+	if _egg_plugin == null or not _egg_plugin.has_method("show_ping_marker"):
+		return
+	var anchor: Vector2 = resolve_ping_anchor(_mouse_screen_pos())
+	if anchor == INVALID_USER_ANCHOR:
+		return
+	_egg_plugin.show_ping_marker(anchor)
+
+## 表情行为占位：在本地发送者锚点旁发出气泡
+## @side_effect
+func _release_emote_behavior() -> void:
+	if _egg_plugin == null or not _egg_plugin.has_method("show_emote_bubble"):
+		return
+	var anchor: Vector2 = resolve_user_anchor(_local_user_id())
+	if anchor == INVALID_USER_ANCHOR:
+		return
+	_egg_plugin.show_emote_bubble(int(_egg_plugin.get_selected_emote_id()), anchor)
+
+## 读取当前视口指针屏幕坐标
+## @pure
+func _mouse_screen_pos() -> Vector2:
+	return get_viewport().get_mouse_position()
+
+## 读取当前砸蛋目标键：未开局为房间内人类成员 user_id（正）；对局中为除投掷者自身外的全部玩家 player_id（负编码 -player_id）
+## @pure
+func get_egg_target_keys() -> Array[int]:
+	if plugin_slot == null:
+		return []
+	if not _started or _match_seat_player_ids.is_empty():
+		if plugin_slot.has_method("get_room_target_keys"):
+			return plugin_slot.get_room_target_keys()
+		return []
+	var result: Array[int] = []
+	var self_player_id: int = int(_match_user_player_ids.get(_local_user_id(), 0))
+	for raw_player_id: Variant in _match_seat_player_ids.values():
+		var player_id: int = int(raw_player_id)
+		if player_id > 0 and player_id != self_player_id:
+			result.append(-player_id)
+	return result
+
+## 解析目标键对应的屏幕全局锚点：正数为人类用户 user_id，负数为对局玩家 player_id
+## @pure
+func _resolve_egg_anchor(target_key: int) -> Vector2:
+	if target_key > 0:
+		return resolve_user_anchor(target_key)
+	if target_key < 0:
+		return _resolve_match_player_anchor(-target_key)
+	return INVALID_USER_ANCHOR
+
+## 解析对局玩家 player_id 的屏幕全局锚点：牌桌取玩家卡面中心；房间视图按 user 映射回退到大厅行
+## @pure
+func _resolve_match_player_anchor(player_id: int) -> Vector2:
+	if player_id <= 0:
+		return INVALID_USER_ANCHOR
+	if _view_mode == TABLE:
+		var table_local: Vector2 = _resolve_table_player_anchor_local(player_id)
+		if table_local.x < 0.0 or table_local.y < 0.0:
+			return INVALID_USER_ANCHOR
+		return table_frame.get_global_transform() * table_local
+	if _view_mode == ROOM:
+		for raw_user_id: Variant in _match_user_player_ids.keys():
+			if int(_match_user_player_ids[raw_user_id]) == player_id:
+				return resolve_user_anchor(int(raw_user_id))
+	return INVALID_USER_ANCHOR
+
+## 解析当前砸蛋目标键：优先鼠标附近锚点的其他房间玩家，其次上次目标，最后首个其他房间玩家
+## 目标键：人类成员为正 user_id，AI 席为 -(seat_index + 1)
+## @pure
+func resolve_egg_target() -> int:
+	if plugin_slot == null:
+		return 0
+	var self_id: int = _local_user_id()
+	var mouse_pos: Vector2 = get_viewport().get_mouse_position()
+	var best_target_key: int = 0
+	var best_distance: float = 120.0
+	var fallback_target_key: int = 0
+	var target_keys: Array[int] = get_egg_target_keys()
+	for member_target_key: int in target_keys:
+		if member_target_key == self_id:
+			continue
+		if fallback_target_key == 0:
+			fallback_target_key = member_target_key
+		var anchor: Vector2 = _resolve_egg_anchor(member_target_key)
+		if anchor == INVALID_USER_ANCHOR:
+			continue
+		var distance: float = anchor.distance_to(mouse_pos)
+		if distance < best_distance:
+			best_distance = distance
+			best_target_key = member_target_key
+	if best_target_key != 0:
+		return best_target_key
+	if _last_egg_target_user_id != 0 and target_keys.has(_last_egg_target_user_id):
+		return _last_egg_target_user_id
+	return fallback_target_key
+
+## 解析标点公开目标锚点：仅取鼠标 120px 内最近的公开目标（其他玩家与 AI 席）锚点，未命中直接返回当前指针位置
+## @pure
+func resolve_ping_anchor(mouse_pos: Vector2) -> Vector2:
+	if mouse_pos.x < 0.0 or mouse_pos.y < 0.0:
+		return INVALID_USER_ANCHOR
+	if plugin_slot == null:
+		return mouse_pos
+	var self_id: int = _local_user_id()
+	var best_anchor: Vector2 = INVALID_USER_ANCHOR
+	var best_distance: float = 120.0
+	for member_target_key: int in get_egg_target_keys():
+		if member_target_key == self_id:
+			continue
+		var anchor: Vector2 = _resolve_egg_anchor(member_target_key)
+		if anchor == INVALID_USER_ANCHOR:
+			continue
+		var distance: float = anchor.distance_to(mouse_pos)
+		if distance < best_distance:
+			best_distance = distance
+			best_anchor = anchor
+	if best_anchor != INVALID_USER_ANCHOR:
+		return best_anchor
+	return mouse_pos
+
+## 提交一次界面砸蛋投掷：校验目标为其他房间玩家（含 AI 席）且双方锚点有效后进入本地冷却调度
+## @side_effect
+func submit_egg_throw(target_key: int, item_id: int) -> bool:
+	if plugin_slot == null or not plugin_slot.has_method("request_local_throw"):
+		return false
+	if target_key == 0 or target_key == _local_user_id():
+		return false
+	if not get_egg_target_keys().has(target_key):
+		return false
+	var sender_anchor: Vector2 = resolve_user_anchor(_local_user_id())
+	var target_anchor: Vector2 = _resolve_egg_anchor(target_key)
+	if sender_anchor == INVALID_USER_ANCHOR or target_anchor == INVALID_USER_ANCHOR:
+		return false
+	_last_egg_target_user_id = target_key
+	return bool(plugin_slot.request_local_throw(target_key, item_id))
+
+## 本地砸蛋批次就绪：复检自砸与双方锚点后提交协议消息；服务端全房广播，投掷者经广播回包本地渲染
+## @signal_listener
+func _on_local_egg_batch_ready(target_key: int, item_id: int, count: int) -> void:
+	if plugin_slot == null:
+		return
+	if target_key == 0 or target_key == _local_user_id():
+		return
+	var sender_anchor: Vector2 = resolve_user_anchor(_local_user_id())
+	var target_anchor: Vector2 = _resolve_egg_anchor(target_key)
+	if sender_anchor == INVALID_USER_ANCHOR or target_anchor == INVALID_USER_ANCHOR:
+		return
+	var target_user_id: int = target_key if target_key > 0 else 0
+	var target_player_id: int = -target_key if target_key < 0 else 0
+	plugin_slot.request_send_egg(target_user_id, item_id, count, target_player_id)

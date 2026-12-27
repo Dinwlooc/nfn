@@ -21,7 +21,7 @@
 [ext_resource type="Script" uid="uid://5o64qp3kknjx" path="res://resource/default/assets/Area/areaface/areaface_discard.gd" id="15_ppvbj"]
 [ext_resource type="PackedScene" uid="uid://b025ean41nrj6" path="res://core/tscn/game/console.tscn" id="15_vjhr3"]
 [ext_resource type="PackedScene" uid="uid://fv1p6oclb4qh" path="res://resource/default/assets/Area/areaface/AreaDenfence/areaface_defence.tscn" id="16_jjejj"]
-[ext_resource type="PackedScene" path="res://resource/default/assets/Subtitle/center_text_face.tscn" id="17_sub"]
+[ext_resource type="PackedScene" uid="uid://0peick11vu1c" path="res://resource/default/assets/Subtitle/center_text_face.tscn" id="17_sub"]
 [ext_resource type="Script" uid="uid://bvofibqljxcmr" path="res://core/Class/Other/Agent/Manager/AgentManager.gd" id="21_ros0v"]
 
 [node name="MainGame" type="Node2D" unique_id=264974230]
@@ -77,6 +77,7 @@ offset_bottom = 583.0
 render_control = NodePath("../..")
 
 [node name="StageFace" type="Control" parent="Control/AreaCenter" unique_id=734852879 node_paths=PackedStringArray("render_control")]
+visible = false
 anchors_preset = 0
 offset_left = 72.0
 offset_top = 184.0

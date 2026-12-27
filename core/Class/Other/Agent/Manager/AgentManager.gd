@@ -30,8 +30,20 @@ func _process(delta: float) -> void:
 ## 转发输入：CTRL 切换托管开关（消费判定在模块内）
 ## @override
 func _unhandled_input(event: InputEvent) -> void:
+	if _is_text_input_focused():
+		return
 	if render_module.unhandled_input(event):
 		get_viewport().set_input_as_handled()
+
+#== Private Methods ==
+## 当前 GUI 焦点是否在文本输入控件（聊天输入聚焦时拦截全局快捷键）
+## @pure
+func _is_text_input_focused() -> bool:
+	var viewport: Viewport = get_viewport()
+	if viewport == null:
+		return false
+	var focus_owner: Control = viewport.gui_get_focus_owner()
+	return focus_owner is LineEdit or focus_owner is TextEdit
 
 #== Public Methods ==
 ## 初始化 System 层快照构建模块：补齐既有 AI 玩家并订阅玩家添加信号

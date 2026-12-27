@@ -36,6 +36,8 @@ var _spread_max: float = 19.054
 var _game_started: bool = false
 ## 是否启用距离效果（场景实例参数齐备时启用）
 var _distance_effect_enabled: bool = false
+## 已绑定的渲染状态管理器（退出场景树时断开开局通知）
+var _bound_state: RenderStateManager = null
 
 #==lifecycle==
 ## 就绪：关闭逐帧处理、忽略鼠标，取着色器上限并接入开局标志
@@ -46,6 +48,14 @@ func _ready() -> void:
 	_read_shader_limits()
 	_bind_game_start()
 
+## 退出场景树：断开单例注册订阅与已绑定状态的开局通知，避免重建期间失效节点仍被触发
+## @override
+func _exit_tree() -> void:
+	if GlobalRegistry.singleton_registered.is_connected(_on_singleton_registered):
+		GlobalRegistry.singleton_registered.disconnect(_on_singleton_registered)
+	if _bound_state != null and _bound_state.game_started_notified.is_connected(_on_game_started):
+		_bound_state.game_started_notified.disconnect(_on_game_started)
+	_bound_state = null
 ## 接入开局标志：已注册则立即读取，否则等注册信号
 ## @signal_listener
 func _bind_game_start() -> void:
@@ -91,7 +101,7 @@ func start_tween() -> void:
 ## 距离效果：开局前立即写入；开局后按补间过渡，旧补间未结束不在实时移动里新建
 ## @atomic
 func _apply_distance_effect() -> void:
-	if not _distance_effect_enabled:
+	if not _distance_effect_enabled or not is_inside_tree():
 		return
 	var mouse_pos: Vector2 = get_global_mouse_position().clamp(Vector2.ZERO, VIEW_SIZE)
 	var ratio: float = clamp(mouse_pos.distance_to(CENTER) / CENTER.length(), 0.0, 1.0)
@@ -135,18 +145,24 @@ func _read_parameter(key: StringName, fallback: float) -> float:
 ## @internal
 func _set_shader_parameter(value: float, key: StringName) -> void:
 	color_rect.set_instance_shader_parameter(key, value)
-## 渲染根注册：取开局标志并订阅一次性开局通知
+## 渲染根注册：取开局标志并订阅一次性开局通知（仅树内节点绑定，切换渲染根时先解绑旧状态）
 ## @signal_listener
 func _on_render_control_registered(instance: Node) -> void:
+	if not is_inside_tree():
+		return
 	var render_control: RenderControl = instance as RenderControl
 	if not render_control:
 		return
 	var state: RenderStateManager = render_control.render_context.state_manager
+	if _bound_state != null and _bound_state != state and _bound_state.game_started_notified.is_connected(_on_game_started):
+		_bound_state.game_started_notified.disconnect(_on_game_started)
+	_bound_state = state
 	_game_started = state.game_started
 	if _game_started:
 		_apply_distance_effect()
 		return
-	state.game_started_notified.connect(_on_game_started, CONNECT_ONE_SHOT)
+	if not state.game_started_notified.is_connected(_on_game_started):
+		state.game_started_notified.connect(_on_game_started, CONNECT_ONE_SHOT)
 ## 开局：切换下限并立即重算距离效果
 ## @signal_listener
 func _on_game_started() -> void:

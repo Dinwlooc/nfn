@@ -1,4 +1,4 @@
-## 房间同步状态协议数据：房主、席位、观战列表、阵营配置与成员昵称表。纯数据类，无节点与系统/渲染层依赖。
+## 房间同步状态协议数据：房主、席位、观战列表、游戏模式、阵营配置与成员昵称表。纯数据类，无节点与系统/渲染层依赖。
 extends TransPack
 class_name RoomStateData
 
@@ -9,11 +9,16 @@ var host_user_id: int = 0
 var state_revision: int = 0
 ## 最大席位数（2..8）
 var max_seat_count: int = 2
-## 是否启用团队模式
-var team_mode: bool = false
-## 已启用的阵营 id 列表
+## 游戏模式（与座位策略互斥，数值即线上编码）
+enum GameMode {
+	FREE_FOR_ALL = 0,
+	TEAM = 1,
+}
+## 当前游戏模式：各自为战或团队战
+var game_mode: int = GameMode.FREE_FOR_ALL
+## 已启用的阵营 id 列表（各自为战下保留配置但忽略）
 var enabled_team_ids: PackedInt32Array = PackedInt32Array()
-## 开局排座模式（对应 SeatArrangement.ArrangementMode）
+## 座位策略（对应 SeatArrangement.ArrangementMode：0 全随机 / 1 交叉 / 2 并肩）
 var arrangement_mode: int = 0
 ## 已占用的房间席位列表
 var seats: Array[RoomSeatData] = []
@@ -29,7 +34,7 @@ func serialize_to_buffer(buffer: StreamPeerBuffer) -> void:
 	SerializationUtil.write(buffer, host_user_id)
 	SerializationUtil.write(buffer, state_revision)
 	SerializationUtil.write(buffer, max_seat_count)
-	SerializationUtil.write(buffer, team_mode)
+	SerializationUtil.write(buffer, game_mode)
 	SerializationUtil.write(buffer, enabled_team_ids.size())
 	for team_id: int in enabled_team_ids:
 		SerializationUtil.write(buffer, team_id)
@@ -62,7 +67,7 @@ static func deserialize_from_buffer(buffer: StreamPeerBuffer, pack_overriding: T
 	state.host_user_id = SerializationUtil.read(buffer, TYPE_INT)
 	state.state_revision = SerializationUtil.read(buffer, TYPE_INT)
 	state.max_seat_count = SerializationUtil.read(buffer, TYPE_INT)
-	state.team_mode = SerializationUtil.read(buffer, TYPE_BOOL)
+	state.game_mode = SerializationUtil.read(buffer, TYPE_INT)
 	var enabled_team_count: int = SerializationUtil.read(buffer, TYPE_INT)
 	var loaded_teams: PackedInt32Array = PackedInt32Array()
 	for _i: int in range(enabled_team_count):

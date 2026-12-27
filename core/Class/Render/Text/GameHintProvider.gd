@@ -19,18 +19,33 @@ func setup(p_context: RenderContext) -> void:
 	super.setup(p_context)
 	context.area_manager.render_area_registered.connect(_on_area_registered)
 	context.state_manager.game_started_notified.connect(_on_game_started)
+	var launch_context: LaunchContext = GlobalRegistry.get_launch_context()
+	if launch_context != null and not launch_context.room_shell_click_start_changed.is_connected(_on_click_start_changed):
+		launch_context.room_shell_click_start_changed.connect(_on_click_start_changed)
 
 #==hooks==
-## 中央区注册：推送开局提示（房间外壳托管闲置牌桌时改显等待协议激活）
+## 中央区注册：推送开局提示（托管时按仅房主点击启动标志决定默认提示或等待协议提示）
 ## @signal_listener
 func _on_area_registered(area_name: StringName, _area: RenderArea, player_id: int) -> void:
 	if area_name != AREA_NAME or player_id != AREA_PLAYER_ID:
 		return
+	context.text_manager.push_text(AREA_NAME, AREA_PLAYER_ID, provider_id, _resolve_hint_text())
+
+## 仅房主点击启动标志变化：刷新当前提示文本
+## @signal_listener
+func _on_click_start_changed(_enabled: bool) -> void:
+	if context == null:
+		return
+	context.text_manager.push_text(AREA_NAME, AREA_PLAYER_ID, provider_id, _resolve_hint_text())
+
+## 解析当前提示文本：非托管或仅房主可点击启动时显示默认开局提示，托管等待态显示等待协议激活
+## @pure
+func _resolve_hint_text() -> String:
 	var hint_text: String = GlobalConfig.get_translation(HINT_KEY)
 	var launch_context: LaunchContext = GlobalRegistry.get_launch_context()
-	if launch_context != null and launch_context.room_shell_hosted:
-		hint_text = WAITING_TEXT
-	context.text_manager.push_text(AREA_NAME, AREA_PLAYER_ID, provider_id, hint_text)
+	if launch_context != null and launch_context.room_shell_hosted and not launch_context.room_shell_click_start:
+		return WAITING_TEXT
+	return hint_text
 
 ## 开局：清空本生成器的提示文本
 ## @signal_listener

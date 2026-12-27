@@ -79,6 +79,11 @@ func receive_room_notice(data: PackedByteArray) -> void:
 func receive_match_start(data: PackedByteArray) -> void:
 	if room_endpoint != null and room_endpoint.has_method(&"handle_match_start"):
 		room_endpoint.handle_match_start(data)
+## RPC 入口：服务器广播提前结束对局（携带被结束的 match_id）
+@rpc("authority", "call_remote", "reliable")
+func receive_match_end(ended_match_id: int) -> void:
+	if room_endpoint != null and room_endpoint.has_method(&"handle_match_end"):
+		room_endpoint.handle_match_end(ended_match_id)
 #==private methods==
 ## 控制台命令：连接到指定 URL @delegates(transport.connect_to)
 func _on_c_connect_to(new_url: String) -> void:

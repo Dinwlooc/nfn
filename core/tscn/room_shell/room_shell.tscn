@@ -1,9 +1,10 @@
-[gd_scene load_steps=8 format=3]
+[gd_scene load_steps=9 format=3]
 
 [ext_resource type="Script" path="res://core/tscn/room_shell/room_shell.gd" id="1_root"]
 [ext_resource type="Script" path="res://core/tscn/room_shell/session_layer.gd" id="2_session"]
 [ext_resource type="PackedScene" path="res://core/tscn/room_shell/lobby_layer.tscn" id="3_lobby"]
 [ext_resource type="Script" path="res://core/tscn/room_shell/room_stage.gd" id="4_stage"]
+[ext_resource type="Script" path="res://core/tscn/room_shell/plugin_slot.gd" id="5_plugin"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_outer"]
 bg_color = Color(0.08235294, 0.09411765, 0.13333334, 1)
@@ -134,3 +135,4 @@ render_target_update_mode = 4
 script = ExtResource("2_session")
 
 [node name="PluginSlot" type="Node" parent="."]
+script = ExtResource("5_plugin")

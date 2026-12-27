@@ -9,8 +9,8 @@ const SET_SEAT_COUNT: StringName = &"set_seat_count"
 const SET_NICKNAME: StringName = &"set_nickname"
 const ADD_AI: StringName = &"add_ai"
 const REMOVE_AI: StringName = &"remove_ai"
-const SET_TEAM_MODE: StringName = &"set_team_mode"
-const SET_TEAM_CONFIG: StringName = &"set_team_config"
+const SET_GAME_MODE: StringName = &"set_game_mode"
+const SET_TEAM_COUNT: StringName = &"set_team_count"
 const SET_TEAM: StringName = &"set_team"
 const SET_ARRANGEMENT: StringName = &"set_arrangement"
 const SPECTATE: StringName = &"spectate"
@@ -34,12 +34,12 @@ var value_text: String = ""
 var value_int: int = 0
 ## 布尔开关参数（如准备状态）
 var enabled: bool = false
-## 团队模式开关
-var team_mode: bool = false
-## 排座模式
+## 游戏模式参数（对应 RoomStateData.GameMode）
+var game_mode: int = 0
+## 座位策略参数（0 全随机 / 1 交叉 / 2 并肩）
 var arrangement_mode: int = 0
-## 启用阵营列表
-var enabled_team_ids: PackedInt32Array = PackedInt32Array()
+## 启用队伍数量（2..8）
+var team_count: int = 0
 
 #==序列化与类型标识==
 ## 序列化：手写全部字段写出到缓冲区
@@ -52,11 +52,9 @@ func serialize_to_buffer(buffer: StreamPeerBuffer) -> void:
 	SerializationUtil.write(buffer, value_text)
 	SerializationUtil.write(buffer, value_int)
 	SerializationUtil.write(buffer, enabled)
-	SerializationUtil.write(buffer, team_mode)
+	SerializationUtil.write(buffer, game_mode)
 	SerializationUtil.write(buffer, arrangement_mode)
-	SerializationUtil.write(buffer, enabled_team_ids.size())
-	for item_team_id: int in enabled_team_ids:
-		SerializationUtil.write(buffer, item_team_id)
+	SerializationUtil.write(buffer, team_count)
 ## 反序列化：按固定次序读回全部字段，使用 load 构造实例以兼容无全局类缓存环境
 ## @seam_override
 static func deserialize_from_buffer(buffer: StreamPeerBuffer, pack_overriding: TransPack = null) -> TransPack:
@@ -71,13 +69,9 @@ static func deserialize_from_buffer(buffer: StreamPeerBuffer, pack_overriding: T
 	request.value_text = SerializationUtil.read(buffer, TYPE_STRING)
 	request.value_int = SerializationUtil.read(buffer, TYPE_INT)
 	request.enabled = SerializationUtil.read(buffer, TYPE_BOOL)
-	request.team_mode = SerializationUtil.read(buffer, TYPE_BOOL)
+	request.game_mode = SerializationUtil.read(buffer, TYPE_INT)
 	request.arrangement_mode = SerializationUtil.read(buffer, TYPE_INT)
-	var team_count: int = SerializationUtil.read(buffer, TYPE_INT)
-	var loaded_teams: PackedInt32Array = PackedInt32Array()
-	for _i: int in range(team_count):
-		loaded_teams.append(SerializationUtil.read(buffer, TYPE_INT))
-	request.enabled_team_ids = loaded_teams
+	request.team_count = SerializationUtil.read(buffer, TYPE_INT)
 	return request as TransPack
 ## 包类名标识
 ## @force_override @pure

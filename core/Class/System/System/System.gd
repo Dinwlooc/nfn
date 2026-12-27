@@ -158,6 +158,15 @@ func start_match(members: Array) -> bool:
 	command_bus.queue_behavior(start_event)
 	GlobalConsole._print("System:正式开局事件已创建")
 	return true
+## 提前结束对局：停止命令栈处理、停止本地计时器并断开调试指令（内核随后由房间外壳卸载）
+## @side_effect
+func shutdown_match() -> void:
+	game_state._process_active = false
+	set_process(false)
+	if game_state.timer != null:
+		game_state.timer.stop()
+		game_state.timer.paused = true
+	signal_disconnect_test()
 
 ## 控制台：为当前玩家调试抽牌；处理中或未开局时拒绝
 ## @delegates

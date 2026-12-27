@@ -1,14 +1,14 @@
-## 确定性开局排座规则：支持各自为战（Fisher-Yates 洗牌）、交叉（块大小 1）与并肩（块大小 2）构造算法。
+## 确定性开局排座规则：支持全随机（Fisher-Yates 洗牌）、交叉（块大小 1）与并肩（块大小 2）构造算法。
 extends RefCounted
 class_name SeatArrangement
 
 const SeatingEntryScript = preload("res://core/Class/Shared/Rules/SeatingEntry.gd")
 
-## 排座模式：各自为战、交叉轮转、并肩成块
+## 排座模式：全随机、交叉轮转、并肩成块
 enum ArrangementMode {
-	FREE_FOR_ALL,
-	CROSS,
-	SIDE_BY_SIDE
+	ALL_RANDOM = 0,
+	CROSS = 1,
+	SIDE_BY_SIDE = 2
 }
 
 ## 按指定模式构造排座序列，返回按 seat_index 顺序排列的 seat_id
@@ -19,8 +19,8 @@ static func arrange(entries: Array, mode: ArrangementMode, seed_value: int) -> P
 	var sorted_teams: PackedInt32Array = PackedInt32Array()
 	var team_buckets: Dictionary = {}
 	_group_by_team(entries, sorted_teams, team_buckets)
-	if mode == ArrangementMode.FREE_FOR_ALL:
-		return _arrange_free_for_all(sorted_teams, team_buckets, seed_value)
+	if mode == ArrangementMode.ALL_RANDOM:
+		return _arrange_all_random(sorted_teams, team_buckets, seed_value)
 	var block_size: int = 1 if mode == ArrangementMode.CROSS else 2
 	return _arrange_blocked(sorted_teams, team_buckets, block_size)
 ## 按 team_id 升序分组并保持各队内部输入顺序
@@ -40,9 +40,9 @@ static func _group_by_team(
 		bucket.append(entry.seat_id)
 		team_buckets[entry.team_id] = bucket
 	sorted_teams.sort()
-## 各自为战排座：对席位列表执行确定性 Fisher-Yates 洗牌
+## 全随机排座：对席位列表执行确定性 Fisher-Yates 洗牌
 ## @pure
-static func _arrange_free_for_all(
+static func _arrange_all_random(
 	sorted_teams: PackedInt32Array,
 	team_buckets: Dictionary,
 	seed_value: int

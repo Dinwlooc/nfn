@@ -13,11 +13,11 @@ var self_user_id: int = 0
 var self_is_host: bool = false
 ## 房间最大席位数
 var max_seat_count: int = 2
-## 是否开启团队模式
-var team_mode: bool = false
-## 启用的队伍 ID 列表
+## 游戏模式（0 各自为战 / 1 团队战）
+var game_mode: int = 0
+## 启用的队伍 ID 列表（1..队伍数量）
 var enabled_team_ids: PackedInt32Array = PackedInt32Array()
-## 席位编排模式
+## 座位策略（0 全随机 / 1 交叉 / 2 并肩）
 var arrangement_mode: int = 0
 ## 席位视图列表
 var seats: Array[LobbySeatView] = []

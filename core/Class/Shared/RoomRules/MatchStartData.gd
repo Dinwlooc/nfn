@@ -9,6 +9,8 @@ var match_id: int = 0
 var seed_value: int = 0
 ## 按最终位置 0..n-1 排列的参战席位列表
 var members: Array[RoomSeatData] = []
+## 是否需要客户端以全量快照重建初始化（仅开局后中途加入/重连补发开局为 true；完整开局广播为 false）
+var needs_snapshot: bool = false
 
 #==序列化与类型标识==
 ## 序列化：手写 match_id、seed_value 及成员数量与 RoomSeatData 逐项
@@ -23,6 +25,7 @@ func serialize_to_buffer(buffer: StreamPeerBuffer) -> void:
 		if target_member == null:
 			target_member = fallback_seat_script.new() as RoomSeatData
 		target_member.serialize_to_buffer(buffer)
+	SerializationUtil.write(buffer, needs_snapshot)
 ## 反序列化：按固定次序读回全部字段，使用 load 构造实例以兼容无全局类缓存环境
 ## @seam_override
 static func deserialize_from_buffer(buffer: StreamPeerBuffer, pack_overriding: TransPack = null) -> TransPack:
@@ -42,6 +45,7 @@ static func deserialize_from_buffer(buffer: StreamPeerBuffer, pack_overriding: T
 		if seat != null:
 			loaded_members.append(seat)
 	start_data.members = loaded_members
+	start_data.needs_snapshot = SerializationUtil.read(buffer, TYPE_BOOL)
 	return start_data as TransPack
 ## 包类名标识
 ## @force_override @pure

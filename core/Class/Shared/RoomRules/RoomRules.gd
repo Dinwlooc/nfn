@@ -1,4 +1,4 @@
-## 房间会话与开局纯规则：无状态静态工具，负责席位管理、观战切换、准备校验、阵营分配及开局排座。
+## 房间会话与开局纯规则：无状态静态工具，负责席位管理、观战切换、准备校验、游戏模式与阵营配置及开局排座。
 extends RefCounted
 class_name RoomRules
 
@@ -23,7 +23,7 @@ static func build_default_state(host_user_id: int, host_name: String, max_seat_c
 	state.host_user_id = host_user_id
 	state.state_revision = 0
 	state.max_seat_count = clampi(max_seat_count, MIN_SEAT_COUNT, MAX_SEAT_COUNT)
-	state.team_mode = false
+	state.game_mode = RoomStateDataScript.GameMode.FREE_FOR_ALL
 	state.enabled_team_ids = PackedInt32Array()
 	state.arrangement_mode = 0
 	var host_seat: RoomSeatDataScript = _build_human_seat(0, host_user_id, true)
@@ -70,6 +70,21 @@ static func lowest_free_seat(state: RoomStateDataScript) -> int:
 		if not occupied.has(idx):
 			return idx
 	return -1
+## 判断房间是否仅包含房主本人：成员表、席位归属与观战列表中不得出现其他人类用户（AI 席不计）
+## @pure
+static func is_host_only(state: RoomStateDataScript, host_user_id: int) -> bool:
+	if state == null or host_user_id != state.host_user_id:
+		return false
+	for user_id: int in state.member_names.keys():
+		if user_id != host_user_id:
+			return false
+	for seat: RoomSeatDataScript in state.seats:
+		if seat != null and seat.owner_user_id != 0 and seat.owner_user_id != host_user_id:
+			return false
+	for spectator_id: int in state.spectator_user_ids:
+		if spectator_id != host_user_id:
+			return false
+	return true
 ## 校验当前房间是否满足开局条件，返回错误码（空串表示可开局）
 ## @pure
 static func validate_for_start(state: RoomStateDataScript, host_user_id: int) -> StringName:
@@ -87,7 +102,7 @@ static func validate_for_start(state: RoomStateDataScript, host_user_id: int) ->
 		)
 		if is_non_host_human and not seat.ready:
 			return &"not_ready"
-	if state.team_mode:
+	if state.game_mode == RoomStateDataScript.GameMode.TEAM:
 		var team_seats: Array[TeamSeatScript] = _to_team_seats(state.seats)
 		var team_error: StringName = TeamAssignRuleScript.validate_for_start(team_seats, state.enabled_team_ids)
 		if team_error != &"":
@@ -114,7 +129,7 @@ static func join_user(state: RoomStateDataScript, user_id: int, display_name: St
 		return -1
 	var seat: RoomSeatDataScript = _build_human_seat(free_index, user_id, false)
 	_insert_seat_sorted(state, seat)
-	if state.team_mode:
+	if state.game_mode == RoomStateDataScript.GameMode.TEAM:
 		apply_team_assignment(state)
 	return free_index
 ## 观战者入座最低空席，非观战或无空席时返回错误码
@@ -132,12 +147,10 @@ static func take_seat(state: RoomStateDataScript, user_id: int) -> StringName:
 	_insert_seat_sorted(state, seat)
 	apply_team_assignment(state)
 	return &""
-## 已就座成员转入观战（房主不可离开席位）
+## 已就座成员转入观战（房主也可转入观战，房主身份保持不变）
 static func spectate(state: RoomStateDataScript, user_id: int) -> StringName:
 	if state == null:
 		return &""
-	if user_id == state.host_user_id:
-		return &"host_cannot_leave_seat"
 	var seat_array_idx: int = _find_seat_array_index(state, user_id)
 	if seat_array_idx < 0:
 		return &""
@@ -202,6 +215,14 @@ static func set_seat_count(state: RoomStateDataScript, host_user_id: int, count:
 		if seat != null and seat.seat_index >= count:
 			return &"seat_count_invalid"
 	state.max_seat_count = count
+	if state.game_mode == RoomStateDataScript.GameMode.TEAM:
+		var unique_teams: PackedInt32Array = _unique_sorted_teams(state.enabled_team_ids)
+		if count < unique_teams.size():
+			var shrunk_teams: PackedInt32Array = PackedInt32Array()
+			for team_id: int in range(1, count + 1):
+				shrunk_teams.append(team_id)
+			state.enabled_team_ids = shrunk_teams
+			apply_team_assignment(state)
 	return &""
 ## 房主在最低空席添加 AI 席位
 static func add_ai_seat(state: RoomStateDataScript, host_user_id: int) -> StringName:
@@ -227,31 +248,39 @@ static func remove_ai_seat(state: RoomStateDataScript, host_user_id: int, seat_i
 	state.seats.remove_at(seat_array_idx)
 	apply_team_assignment(state)
 	return &""
-## 房主切换团队模式开关，并在需要时初始化默认阵营 [1, 2] 后重算分队
-static func set_team_mode(state: RoomStateDataScript, host_user_id: int, team_mode: bool) -> StringName:
+## 房主切换游戏模式：团队战缺省补 [1, 2] 并置交叉策略，各自为战强制全随机但保留阵营配置
+static func set_game_mode(state: RoomStateDataScript, host_user_id: int, game_mode: int) -> StringName:
 	if state == null or host_user_id != state.host_user_id:
 		return &"not_host"
-	state.team_mode = team_mode
-	if team_mode:
+	if (
+		game_mode != RoomStateDataScript.GameMode.FREE_FOR_ALL
+		and game_mode != RoomStateDataScript.GameMode.TEAM
+	):
+		return &"invalid_game_mode"
+	state.game_mode = game_mode
+	if game_mode == RoomStateDataScript.GameMode.TEAM:
 		var unique_teams: PackedInt32Array = _unique_sorted_teams(state.enabled_team_ids)
 		if unique_teams.size() < 2:
 			state.enabled_team_ids = PackedInt32Array([1, 2])
+		if state.arrangement_mode != 1 and state.arrangement_mode != 2:
+			state.arrangement_mode = 1
+	if game_mode != RoomStateDataScript.GameMode.TEAM:
+		state.arrangement_mode = 0
 	apply_team_assignment(state)
 	return &""
-## 房主更新启用阵营列表（去重升序）并重算分队
-static func set_team_config(state: RoomStateDataScript, host_user_id: int, enabled_team_ids: PackedInt32Array) -> StringName:
+## 房主设置启用队伍数量（2..max_seat_count 且上限 8），生成 1..count 阵营并重算分队
+static func set_team_count(state: RoomStateDataScript, host_user_id: int, count: int) -> StringName:
 	if state == null or host_user_id != state.host_user_id:
 		return &"not_host"
-	for raw_team_id: int in enabled_team_ids:
-		if raw_team_id <= 0:
-			return &"invalid_teams"
-	var sorted_teams: PackedInt32Array = _unique_sorted_teams(enabled_team_ids)
-	if state.team_mode and sorted_teams.size() < 2:
-		return &"invalid_teams"
-	state.enabled_team_ids = sorted_teams
+	if count < 2 or count > state.max_seat_count or count > MAX_SEAT_COUNT:
+		return &"invalid_team_count"
+	var team_ids: PackedInt32Array = PackedInt32Array()
+	for team_id: int in range(1, count + 1):
+		team_ids.append(team_id)
+	state.enabled_team_ids = team_ids
 	apply_team_assignment(state)
 	return &""
-## 房主或席位归属者修改指定席位阵营并执行分队校验写回
+## 房主或席位归属者修改指定席位阵营并执行分队校验写回（仅团队战可用）
 static func set_seat_team(
 	state: RoomStateDataScript,
 	actor_user_id: int,
@@ -259,7 +288,7 @@ static func set_seat_team(
 	seat_index: int,
 	team_id: int
 ) -> StringName:
-	if state == null or not state.team_mode:
+	if state == null or state.game_mode != RoomStateDataScript.GameMode.TEAM:
 		return &"team_mode_disabled"
 	var seat_array_idx: int = _find_seat_array_index_by_seat_index(state, seat_index)
 	if seat_array_idx < 0:
@@ -274,11 +303,13 @@ static func set_seat_team(
 	seat.team_id = team_id
 	apply_team_assignment(state)
 	return &""
-## 房主修改开局排座模式（0..2）
+## 房主修改开局排座模式：各自为战仅接受全随机（0），团队战仅接受交叉（1）或并肩（2）
 static func set_arrangement_mode(state: RoomStateDataScript, host_user_id: int, mode: int) -> StringName:
 	if state == null or host_user_id != state.host_user_id:
 		return &"not_host"
-	if mode < 0 or mode > 2:
+	if state.game_mode == RoomStateDataScript.GameMode.TEAM and mode != 1 and mode != 2:
+		return &"invalid_arrangement"
+	if state.game_mode != RoomStateDataScript.GameMode.TEAM and mode != 0:
 		return &"invalid_arrangement"
 	state.arrangement_mode = mode
 	return &""
@@ -301,11 +332,11 @@ static func set_seat_controller(
 	seat.controller_user_id = controller_user_id
 	seat.controller_kind = controller_kind as RoomSeatDataScript.ControllerKind
 	return &""
-## 根据当前团队模式配置刷新全部已占席位的 team_id
+## 根据当前游戏模式与阵营配置刷新全部已占席位的 team_id（各自为战全部置 0）
 static func apply_team_assignment(state: RoomStateDataScript) -> void:
 	if state == null:
 		return
-	if not state.team_mode:
+	if state.game_mode != RoomStateDataScript.GameMode.TEAM:
 		for seat: RoomSeatDataScript in state.seats:
 			if seat != null:
 				seat.team_id = 0
@@ -320,11 +351,14 @@ static func apply_team_assignment(state: RoomStateDataScript) -> void:
 	for seat: RoomSeatDataScript in state.seats:
 		if seat != null and team_by_seat.has(seat.seat_index):
 			seat.team_id = team_by_seat[seat.seat_index]
-## 当已占席位不足 2 个时，用最低空席自动补齐 AI 席位直至 2 个或无空席
+## 当已占席位不足目标数 max(2, 团队战启用队伍数) 时，用最低空席自动补齐 AI 席位直至达标或无空席
 static func ensure_min_start_seats(state: RoomStateDataScript) -> void:
 	if state == null:
 		return
-	while state.seats.size() < MIN_SEAT_COUNT:
+	var target_seat_count: int = MIN_SEAT_COUNT
+	if state.game_mode == RoomStateDataScript.GameMode.TEAM:
+		target_seat_count = maxi(target_seat_count, _unique_sorted_teams(state.enabled_team_ids).size())
+	while state.seats.size() < target_seat_count:
 		var free_index: int = lowest_free_seat(state)
 		if free_index < 0:
 			break
@@ -332,6 +366,13 @@ static func ensure_min_start_seats(state: RoomStateDataScript) -> void:
 		_insert_seat_sorted(state, ai_seat)
 	apply_team_assignment(state)
 ## 按既定排座算法生成开局数据包，重映射各成员 seat_index 为最终位置 0..n-1
+## 回房清空已就座人类的准备状态：AI 席保持已准备，已就座人类全部置未准备
+static func reset_ready_for_new_round(state: RoomStateDataScript) -> void:
+	if state == null:
+		return
+	for seat: RoomSeatDataScript in state.seats:
+		if seat != null and seat.owner_user_id != 0:
+			seat.ready = false
 static func build_start_data(
 	state: RoomStateDataScript,
 	host_user_id: int,
@@ -340,7 +381,7 @@ static func build_start_data(
 ) -> MatchStartDataScript:
 	if state == null or host_user_id != state.host_user_id:
 		return null
-	if state.team_mode:
+	if state.game_mode == RoomStateDataScript.GameMode.TEAM:
 		apply_team_assignment(state)
 	var entries: Array[SeatingEntryScript] = []
 	var seat_by_id: Dictionary[int, RoomSeatDataScript] = {}
@@ -454,15 +495,15 @@ static func _to_team_seats(seats: Array[RoomSeatDataScript]) -> Array[TeamSeatSc
 		result.append(team_seat)
 	return result
 static func _resolve_arrangement_mode(state: RoomStateDataScript) -> SeatArrangementScript.ArrangementMode:
-	if not state.team_mode:
-		return SeatArrangementScript.ArrangementMode.FREE_FOR_ALL
+	if state.game_mode != RoomStateDataScript.GameMode.TEAM:
+		return SeatArrangementScript.ArrangementMode.ALL_RANDOM
 	match state.arrangement_mode:
 		1:
 			return SeatArrangementScript.ArrangementMode.CROSS
 		2:
 			return SeatArrangementScript.ArrangementMode.SIDE_BY_SIDE
 		_:
-			return SeatArrangementScript.ArrangementMode.FREE_FOR_ALL
+			return SeatArrangementScript.ArrangementMode.CROSS
 static func _validate_seat_controller(
 	state: RoomStateDataScript,
 	seat: RoomSeatDataScript,

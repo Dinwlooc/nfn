@@ -119,7 +119,7 @@ func _run_node1() -> void:
 		_run_command(cmd, state)
 	queued.clear()
 	_expect(state.buff_manager.has_buff(defender, &"burn") and state.buff_manager.get_buff(defender, &"burn").stack_count == 7, "燃烧牌结算施加7层燃烧")
-	_expect(state.get_hand_area(player.get_id()).get_card_by_id(card4.get_id()) == card4, "燃烧牌结算回手")
+	_expect(state.get_hand_area(player.get_id()).get_card_by_id(card4.get_id()) == null and defence.get_card_by_id(card4.get_id()) == card4, "燃烧牌结算不回手且留守区")
 	var immune_card: Card = _build_card(card_data, player, 30)
 	immune_card.set_rule_overrides({&"buff_immune": true})
 	_apply_buff(state, immune_card, ignite, 1, player)
