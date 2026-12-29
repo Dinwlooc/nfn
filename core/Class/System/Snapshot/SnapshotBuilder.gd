@@ -5,10 +5,13 @@ const MatchSnapshotScript: Script = preload("res://core/Class/System/Snapshot/Ma
 ## 快照线协议编解码器脚本（读取协议版本常量）
 const SnapshotSerializerScript: Script = preload("res://core/Class/Transport/Serializer/SnapshotSerializer.gd")
 
-## 构造指定观察者用户视角的完整快照：按在线用户当前 peer 解析在座玩家，未匹配时按观战 player id 0 判定
+## 构造指定观察者用户视角的完整快照：显式 player_id>=0 时按该视角解析（SessionLayer 经 RoomSeatData.player_id 提供）；未提供时按在线用户当前 peer 解析，未匹配按观战 player id 0 判定
 ## @pure
-static func build(system: Variant, viewer_user_id: int) -> Variant:
+static func build(system: Variant, viewer_user_id: int, explicit_viewer_player_id: int = -1) -> Variant:
 	var game_state: GameState = system.game_state
+	if explicit_viewer_player_id >= 0:
+		var explicit_local: int = explicit_viewer_player_id if _is_seated_player_id(game_state, explicit_viewer_player_id) else 0
+		return _build_with_viewer(system, explicit_viewer_player_id, explicit_local, viewer_user_id)
 	var viewer_player_id: int = 0
 	var local_player_id: int = 0
 	if viewer_user_id > 0 and game_state.users != null and game_state.users.has(viewer_user_id):
@@ -134,6 +137,7 @@ static func _build_with_viewer(system: Variant, viewer_player_id: int, local_pla
 	if game_state.match_result != null:
 		snapshot.winner_team_ids = game_state.match_result.winner_team_ids.duplicate()
 		snapshot.is_draw = game_state.match_result.is_draw
+		snapshot.winner_player_ids = game_state.match_result.winner_player_ids.duplicate()
 	return snapshot
 
 static func _build_stage_snapshot(stage: Stage, site: int, is_current: bool) -> Variant:

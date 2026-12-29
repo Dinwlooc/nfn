@@ -140,7 +140,7 @@ static func apply_decay(
 	result.mental_damage_value = _apply_single_decay(initial.mental_damage_value, mental_mode, duel_result, duel_diff, oppose_power)
 	return result
 
-## 按战意掩码生成战意授予列表（单边结算不再给对决额外战意）
+## 按战意掩码生成战意授予列表（单边结算不再给对决额外战意；单方面攻击死亡玩家不授予战意，与死亡玩家拼点仍授予生者）
 ## @atomic
 static func generate_combat_will_grants(
 	settle_card: Card,
@@ -150,7 +150,7 @@ static func generate_combat_will_grants(
 	is_unilateral: bool,
 	mask: int,
 	_attacker: Player,
-	_defender: Player
+	defender: Player
 ) -> Array[CombatWillGrant]:
 	var out_grants: Array[CombatWillGrant] = []
 	if mask == 0 or not settle_card:
@@ -159,16 +159,18 @@ static func generate_combat_will_grants(
 	var oppose_owner: Player = oppose_card.player if oppose_card else null
 	if not settle_owner:
 		return out_grants
+	if is_unilateral and defender != null and defender.is_dead:
+		return out_grants
 	var is_defense: bool = (mask & CombatWillFlag.TYPE_IS_DEFENSE) != 0
 	if mask & CombatWillFlag.ENABLE_BASE:
 		var base_val: int = settle_card.get_attribute(&"power")
-		if base_val > 0:
+		if base_val > 0 and not settle_owner.is_dead:
 			out_grants.append(CombatWillGrant.new(settle_owner, is_defense, base_val, 0))
 	if is_unilateral:
 		return out_grants
-	if duel_result == DuelCommand.Context.Result.A_WIN and (mask & CombatWillFlag.EXTRA_ON_SETTLE_WIN) and duel_diff > 0:
+	if duel_result == DuelCommand.Context.Result.A_WIN and (mask & CombatWillFlag.EXTRA_ON_SETTLE_WIN) and duel_diff > 0 and not settle_owner.is_dead:
 		out_grants.append(CombatWillGrant.new(settle_owner, is_defense, 0, duel_diff))
-	if duel_result == DuelCommand.Context.Result.B_WIN and oppose_owner and (mask & CombatWillFlag.EXTRA_ON_OPPOSE_WIN) and duel_diff > 0:
+	if duel_result == DuelCommand.Context.Result.B_WIN and oppose_owner and (mask & CombatWillFlag.EXTRA_ON_OPPOSE_WIN) and duel_diff > 0 and not oppose_owner.is_dead:
 		out_grants.append(CombatWillGrant.new(oppose_owner, is_defense, 0, duel_diff))
 	return out_grants
 

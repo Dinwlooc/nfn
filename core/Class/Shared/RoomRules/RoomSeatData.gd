@@ -23,6 +23,8 @@ var team_id: int = 0
 var character_id: StringName = &""
 ## 准备状态
 var ready: bool = false
+## 当前对局玩家 id（开局预分配并回写，0 表示未分配/已回房清零）
+var player_id: int = 0
 
 ## 序列化：按固定次序写出全部字段
 ## @override @side_effect
@@ -34,6 +36,7 @@ func serialize_to_buffer(buffer: StreamPeerBuffer) -> void:
 	SerializationUtil.write(buffer, team_id)
 	SerializationUtil.write(buffer, character_id)
 	SerializationUtil.write(buffer, ready)
+	SerializationUtil.write(buffer, player_id)
 ## 反序列化：按固定次序读回全部字段；未传入实例时按脚本路径构造（无头模式不依赖全局类缓存）
 ## @seam_override
 static func deserialize_from_buffer(buffer: StreamPeerBuffer, pack_overriding: TransPack = null) -> TransPack:
@@ -48,6 +51,7 @@ static func deserialize_from_buffer(buffer: StreamPeerBuffer, pack_overriding: T
 	seat.team_id = SerializationUtil.read(buffer, TYPE_INT)
 	seat.character_id = SerializationUtil.read(buffer, TYPE_STRING_NAME)
 	seat.ready = SerializationUtil.read(buffer, TYPE_BOOL)
+	seat.player_id = SerializationUtil.read(buffer, TYPE_INT)
 	return seat as TransPack
 ## 包类名标识
 ## @force_override @pure

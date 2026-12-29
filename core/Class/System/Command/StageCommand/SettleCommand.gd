@@ -328,7 +328,7 @@ static func _build_combat_will_commands(
 	var source_id: int = context.settle_card.get_owner_id() if context.settle_card else 0
 	for grant in grants:
 		var player: Player = grant.target_player
-		if not player:
+		if not player or player.is_dead:
 			continue
 		var total_value: int = grant.base_value + grant.extra_value
 		if total_value <= 0:

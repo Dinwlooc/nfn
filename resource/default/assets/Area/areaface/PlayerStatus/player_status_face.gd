@@ -96,7 +96,8 @@ var panel_tween: Tween = null
 ## 就绪：登记玩家区，创建数据与 UI 更新器并接线
 ## @override
 func _ready() -> void:
-	request_area(RenderArea.DefaultArea.PLAYERS)
+	if mode == Mode.AUTO:
+		request_area(RenderArea.DefaultArea.PLAYERS)
 	_data = StatusData.new()
 	_ui_updater = StatusUIUpdater.new(
 		hp_indicator,

@@ -28,6 +28,8 @@ var team_id: int = 0
 var character_name: StringName
 ## 生命值
 var HP: int = 0
+## 是否已死亡（死亡命令移除后置真，阻止后续治疗/伤害）
+var is_dead: bool = false
 ## 法力值
 var MP: int = 0
 ## 行动点

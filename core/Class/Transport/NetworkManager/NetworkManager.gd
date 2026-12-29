@@ -149,6 +149,7 @@ func create_server(port: int = 0) -> bool:
 	host_user.id = 1
 	host_user.name = "Player1"
 	host_user.peer_id = 1
+	host_user.is_online = true
 	users[1] = host_user
 	_known_users[1] = host_user
 	_peer_users[1] = 1
@@ -266,6 +267,7 @@ func handle_handshake_ack(data: PackedByteArray) -> void:
 	if peer != null and peer.get_connection_status() != MultiplayerPeer.CONNECTION_DISCONNECTED:
 		own_peer = peer.get_unique_id()
 	user.peer_id = own_peer
+	user.is_online = true
 	users[ack.user_id] = user
 	_known_users[ack.user_id] = user
 	# 服务器主机固定为 peer 1 / user 1，供渲染请求来源反查稳定 user_id
@@ -328,6 +330,13 @@ func get_peer_id_by_user(user_id: int) -> int:
 	if _known_users.has(user_id):
 		return _known_users[user_id].peer_id
 	return -1
+## 更新用户显示名（同步在线表与已知用户表，供昵称权威同步回写）
+## @side_effect
+func set_user_name(user_id: int, user_name: String) -> void:
+	if users.has(user_id):
+		users[user_id].name = user_name
+	if _known_users.has(user_id):
+		_known_users[user_id].name = user_name
 
 #==private methods==
 ## 清空全部会话身份与在线表，重置 user_id 分配器
@@ -391,6 +400,7 @@ func _bind_peer(peer_id: int, user_id: int) -> void:
 			peer.disconnect_peer(previous_peer, true)
 		peer_disconnected.emit(previous_peer)
 	known.peer_id = peer_id
+	known.is_online = true
 	_peer_users[peer_id] = user_id
 	users[user_id] = known
 	if previous_peer != peer_id:
@@ -432,6 +442,7 @@ func _on_multiplayer_peer_disconnected(peer_id: int) -> void:
 	var user: User = users.get(user_id)
 	if user != null:
 		user.peer_id = -1
+		user.is_online = false
 		users.erase(user_id)
 		_known_users[user_id] = user
 	GlobalConsole._print(["NetworkManager: 对等体断开连接，ID: ", peer_id])

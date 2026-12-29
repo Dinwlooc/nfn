@@ -238,6 +238,8 @@ func _handle_request_immediate(request: RenderRequest) -> void:
 	var render_area: RenderArea = render_context.get_render_area(target_area, target_area_player_id)
 	GlobalConsole._print(["接收到RenderRequest：", request.get_class_name(), ",目标：", request.target_area, ",属于：玩家", request.target_area_player_id])
 	if not render_area:
+		if not render_context.area_manager.render_areas.has(target_area_player_id):
+			return
 		push_error("RenderArea not found for target: " + str(target_area) + ",player:" + str(request.target_area_player_id))
 		render_context.get_render_area(RenderArea.DefaultArea.DISCARD).process_request(request)
 		return

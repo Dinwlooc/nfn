@@ -13,6 +13,12 @@ signal local_player_received(local_player:RenderItem)
 func _ready()->void:
 	super._ready()
 	items_added.connect(_on_player_added)
+	items_removed.connect(_on_player_removed)
+## 玩家离区：本地玩家卡被移除时清空本地玩家引用
+## @side_effect
+func _on_player_removed(removed_player:RenderItem)->void:
+	if removed_player == local_player:
+		local_player = null
 
 ## 玩家入区：识别本地玩家；其余玩家挂载其手牌区与守区
 func _on_player_added(new_player:RenderItem)->void:

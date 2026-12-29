@@ -9,9 +9,11 @@ const RoomStateDataScript: Script = preload("res://core/Class/Shared/RoomRules/R
 const RoomRequestDataScript: Script = preload("res://core/Class/Shared/RoomRules/RoomRequestData.gd")
 const MatchStartDataScript: Script = preload("res://core/Class/Shared/RoomRules/MatchStartData.gd")
 const RoomNoticeDataScript: Script = preload("res://core/Class/Shared/RoomRules/RoomNoticeData.gd")
+const UserPackScript: Script = preload("res://core/Class/Shared/RoomRules/UserPack.gd")
+const MatchResultDataScript: Script = preload("res://core/Class/Shared/RoomRules/MatchResultData.gd")
 
 ## 支持序列化的房间协议类型表（下标即序列化标识；只追加、不插队）
-static var room_classes: Array[Script] = [RoomSeatDataScript, HandshakeDataScript, RoomStateDataScript, RoomRequestDataScript, MatchStartDataScript, RoomNoticeDataScript]
+static var room_classes: Array[Script] = [RoomSeatDataScript, HandshakeDataScript, RoomStateDataScript, RoomRequestDataScript, MatchStartDataScript, RoomNoticeDataScript, UserPackScript, MatchResultDataScript]
 ## 类名 → 索引 的正向注册表
 static var _registry: Dictionary[StringName, int] = build_registry(room_classes)
 

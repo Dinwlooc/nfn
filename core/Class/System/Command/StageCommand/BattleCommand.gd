@@ -138,10 +138,10 @@ static func do_process_result(context: Context, _game_state: GameState, command_
 		_:
 			pass
 
-	if attack_delta_top != 0 or defense_delta_top != 0:
+	if player_top != null and not player_top.is_dead and (attack_delta_top != 0 or defense_delta_top != 0):
 		var morale_cmd := MoraleCommand.new(player_top, attack_delta_top, defense_delta_top, player_top.get_id(), &"BattleCommand")
 		command_owner.append_companion_command(morale_cmd)
-	if attack_delta_second != 0 or defense_delta_second != 0:
+	if player_second != null and not player_second.is_dead and (attack_delta_second != 0 or defense_delta_second != 0):
 		var morale_cmd := MoraleCommand.new(player_second, attack_delta_second, defense_delta_second, player_second.get_id(), &"BattleCommand")
 		command_owner.append_companion_command(morale_cmd)
 

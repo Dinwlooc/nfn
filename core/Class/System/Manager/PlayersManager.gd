@@ -7,6 +7,8 @@ class_name PlayersManager
 var players: Array[Player] = []
 ## 内置 ID 映射字典（玩家 ID -> 实例）
 var _players_by_id: Dictionary[int, Player] = {}
+## 离座玩家 id → 离座时环形顺序中的下一名在座玩家 id（-1 表示离座后无在座玩家）
+var _vacated_successor_ids: Dictionary[int, int] = {}
 ## 下一个可分配的玩家 ID
 var _next_player_id: int = 2
 
@@ -23,26 +25,38 @@ signal player_added(player: Player)
 const PLAYER_AREA: StringName = GlobalConstants.AREA_TYPES[GlobalConstants.AreaType.PLAYERS]
 
 #=== Public Methods ===
-## 添加玩家并分配 ID 和座位
+## 添加玩家并自动分配下一个玩家 ID 与座位
 ## @internal @emitter
 func add_player(peer_id: int, team_id: int = 0) -> Player:
+	return add_player_with_id(peer_id, _next_player_id, team_id)
+## 以显式玩家 ID 添加玩家并分配座位（房间开局按席位预分配 player_id 使用）
+## @internal @emitter
+func add_player_with_id(peer_id: int, player_id: int, team_id: int = 0) -> Player:
+	if player_id <= 0 or _players_by_id.has(player_id):
+		return null
 	var player: Player = Player.new()
 	player.peer_id = peer_id
 	player.team_id = team_id
-	player.set_id(_next_player_id)
+	player.set_id(player_id)
 	player.seat_index = players.size()
 	player.recover_to_full()
 	players.append(player)
 	player_added.emit(player)
-	_players_by_id[_next_player_id] = player
-	_next_player_id += 1
+	_players_by_id[player_id] = player
+	if player_id >= _next_player_id:
+		_next_player_id = player_id + 1
 	return player
-## 通过座位索引移除玩家
+## 通过座位索引移除玩家（离开座位即清空其 seat_index，后续座位保序前移）
 ## @internal
 func remove_player_from_seat(seat_index: int) -> Player:
 	if seat_index < 0 or seat_index >= players.size():
 		return null
 	var removed_player: Player = players.pop_at(seat_index)
+	var successor_id: int = -1
+	if not players.is_empty():
+		successor_id = players[seat_index % players.size()].get_id()
+	_vacated_successor_ids[removed_player.get_id()] = successor_id
+	removed_player.seat_index = -1
 	for i: int in range(seat_index, players.size()):
 		players[i].seat_index = i
 	return removed_player
@@ -65,8 +79,8 @@ func insert_player_at_seat(player: Player, seat_index: int) -> bool:
 		return false
 	if players.has(player):
 		return false
-	if not _players_by_id.has(player.player_id):
-		_players_by_id[player.player_id] = player
+	if not _players_by_id.has(player.get_id()):
+		_players_by_id[player.get_id()] = player
 	players.insert(seat_index, player)
 	for i: int in range(seat_index, players.size()):
 		players[i].seat_index = i
@@ -139,6 +153,31 @@ func get_player_full_pack(player_id: int) -> PlayerPack:
 func get_seat_index_by_player_id(player_id: int) -> int:
 	var player: Player = _players_by_id.get(player_id)
 	return player.seat_index if player else -1
+## 取环形座位顺序中指定玩家的下一名在座玩家；离座玩家沿离座时记录的后继继续查找，无后继返回 null
+## @nullable_pure
+func get_next_seated_player(player_id: int) -> Player:
+	var player: Player = _players_by_id.get(player_id)
+	if player == null:
+		return null
+	if _is_seated(player):
+		return players[(player.seat_index + 1) % players.size()]
+	var current_id: int = player_id
+	var max_steps: int = players.size() + _vacated_successor_ids.size() + 1
+	for _step: int in range(max_steps):
+		var next_id: int = _vacated_successor_ids.get(current_id, -1)
+		if next_id <= 0:
+			return null
+		var next_player: Player = _players_by_id.get(next_id)
+		if next_player == null:
+			return null
+		if _is_seated(next_player):
+			return next_player
+		current_id = next_id
+	return null
+## 玩家实例是否当前在座（seat_index 与 players 数组位次一致）
+## @pure
+func _is_seated(player: Player) -> bool:
+	return player != null and player.seat_index >= 0 and player.seat_index < players.size() and players[player.seat_index] == player
 
 #=== Private Methods ===
 ## 从单个玩家实例获取增量包（如果无变化则返回 null）

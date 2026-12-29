@@ -74,6 +74,16 @@ func receive_room_state(data: PackedByteArray) -> void:
 func receive_room_notice(data: PackedByteArray) -> void:
 	if room_endpoint != null and room_endpoint.has_method(&"handle_room_notice"):
 		room_endpoint.handle_room_notice(data)
+## RPC 入口：服务器下发用户级属性包（昵称/在线态）
+@rpc("authority", "call_remote", "reliable")
+func receive_user_pack(data: PackedByteArray) -> void:
+	if room_endpoint != null and room_endpoint.has_method(&"handle_user_pack"):
+		room_endpoint.handle_user_pack(data)
+## RPC 入口：服务器广播终局结果（获胜阵营/玩家与平局标记）
+@rpc("authority", "call_remote", "reliable")
+func receive_match_result(data: PackedByteArray) -> void:
+	if room_endpoint != null and room_endpoint.has_method(&"handle_match_result"):
+		room_endpoint.handle_match_result(data)
 ## RPC 入口：服务器广播正式开局数据
 @rpc("authority", "call_remote", "reliable")
 func receive_match_start(data: PackedByteArray) -> void:

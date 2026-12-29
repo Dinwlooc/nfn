@@ -11,6 +11,8 @@ var seed_value: int = 0
 var members: Array[RoomSeatData] = []
 ## 是否需要客户端以全量快照重建初始化（仅开局后中途加入/重连补发开局为 true；完整开局广播为 false）
 var needs_snapshot: bool = false
+## 非序列化临时映射：最终位置 i 对应的排座前原席位索引（仅服务端开局预分配回写用）
+var source_seat_indices: PackedInt32Array = PackedInt32Array()
 
 #==序列化与类型标识==
 ## 序列化：手写 match_id、seed_value 及成员数量与 RoomSeatData 逐项

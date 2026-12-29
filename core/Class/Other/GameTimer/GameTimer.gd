@@ -30,8 +30,12 @@ func timer_continue() -> void:
 		return
 	_update_paused(false)
 	_sync_continue.rpc()
-## 服务器本地更新计时器状态
+## 服务器本地更新计时器状态（time <= 0 表示停止计时，避免零时长触发引擎错误）
 func _update_timer_state(time: float, paused_state: bool) -> void:
+	if time <= 0.0:
+		paused = paused_state
+		stop()
+		return
 	paused = paused_state
 	wait_time = time
 	#paused = true #手动调试用，需要锁定计时时取消该注释。

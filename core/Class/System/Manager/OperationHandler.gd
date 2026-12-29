@@ -16,6 +16,8 @@ var _null_request: OperationRequest = OperationRequest.new()
 var session_gateway: Variant = SessionGatewayScript.new()
 ## 由对等体 id 解析稳定 user_id 的回调（由 System 绑定 NetworkManager 反查）
 var resolve_user_id: Callable
+## 玩家死亡判定回调（玩家 id → bool；由 OperationTrigger 绑定，用于死亡玩家自动放弃响应）
+var is_player_dead: Callable
 
 #=== Signals ===
 ## 操作验证通过信号
@@ -80,6 +82,10 @@ func handle_request(request: OperationRequest) -> void:
 		GlobalConsole._print(["OperationHandler:取消请求：", request.get_operation_name(), "。原因：", String(gate_error)])
 		return
 	var player_id: int = request.source_player_id
+	if _is_dead_player(player_id) and request.get_operation_name() != &"abandon_response":
+		GlobalConsole._print(["OperationHandler:取消请求：", request.get_operation_name(), "。原因：玩家已死亡"])
+		request.cancel()
+		return
 	if not _can_accept_new_request(player_id):
 		GlobalConsole._print(["OperationHandler:取消请求：", request.get_operation_name(), "。原因：玩家无响应权"])
 		return
@@ -188,6 +194,13 @@ func _get_responsive_player_ids() -> PackedInt32Array:
 			ids.append(player_id)
 	return ids
 
+
+## 死亡玩家判定（由 OperationTrigger 绑定玩家管理器查询；未绑定时视为无死亡玩家）
+## @pure
+func _is_dead_player(player_id: int) -> bool:
+	if not is_player_dead.is_valid():
+		return false
+	return bool(is_player_dead.call(player_id))
 ## 校验会话包：对局标识、控制纪元与客户端序号；错误码为空串表示通过
 ## @delegates(session_gateway.validate_packet)
 func _validate_session_packet(request: OperationRequest) -> StringName:

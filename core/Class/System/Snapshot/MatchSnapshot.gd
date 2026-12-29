@@ -1,8 +1,8 @@
 ## M2a-1 权威全量快照数据对象（服务端内部 DTO；线协议与序列化由 M2a-2 定义）。
 ## 快照只持有新生成的数据包副本，不引用 Area/Player/Buff 实例或实体 last_pack 缓存。
 extends RefCounted
-## 快照线协议版本（删除 SeatSnapshot.owner_user_id 后为 3；旧版拒解码）
-var protocol_version: int = 3
+## 快照线协议版本（末尾追加 winner_player_ids 后为 4；旧版拒解码）
+var protocol_version: int = 4
 ## 是否全量快照（线上恒为 true，解码端拒绝 false）
 var is_full_update: bool = true
 
@@ -61,3 +61,5 @@ var is_settling: bool = false
 var winner_team_ids: PackedInt32Array = PackedInt32Array()
 ## 终局是否平局
 var is_draw: bool = false
+## 终局胜方玩家 id 列表（团队战与各自为战均含获胜阵营全员，含阵亡；平局为空）
+var winner_player_ids: PackedInt32Array = PackedInt32Array()

@@ -230,15 +230,21 @@ func _on_suggestion_clicked(event: InputEvent, index: int):
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		var suggestion = labels[index].text
 		if suggestion == "...":
+			toggle_suggestions(false)
+			input_line_edit.call_deferred(&"grab_focus")
 			current_page = 0
-			update_page_display(0)
 			return
 		_suggestion_submitted(suggestion)
 
 ## 建议获得焦点：高亮该项
 func _on_suggestion_focused(index: int):
 	labels[index].select_all()
-	if labels[index].text == "..." or not labels[index].visible:
+	if labels[index].text == "...":
+		toggle_suggestions(false)
+		input_line_edit.call_deferred(&"grab_focus")
+		current_page = 0
+		return
+	if not labels[index].visible:
 		input_line_edit.call_deferred(&"grab_focus")
 		current_page = 0
 		return
@@ -325,14 +331,19 @@ func _input(event):
 		if input_line_edit.has_focus():
 			match event.keycode:
 				KEY_TAB:
-					if vbox_container.visible:
-						toggle_suggestions(false)
-						return
-					if input_line_edit.text != "":
-						_ignore_text_changed = true
-						input_line_edit.text = ""
-						_ignore_text_changed = false
-					input_line_edit.text_changed.emit("c")
+					if not vbox_container.visible:
+						if input_line_edit.text != "":
+							_ignore_text_changed = true
+							input_line_edit.text = ""
+							_ignore_text_changed = false
+						input_line_edit.text_changed.emit("c")
+					for label: Node in labels:
+						var candidate: LineEdit = label as LineEdit
+						if candidate != null and candidate.visible:
+							candidate.grab_focus()
+							break
+					get_viewport().set_input_as_handled()
+					return
 				KEY_UP:
 					navigate_history(true)
 				KEY_DOWN:

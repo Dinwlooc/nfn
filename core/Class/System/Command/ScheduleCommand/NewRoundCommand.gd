@@ -21,12 +21,7 @@ func _init(
 static func do_execute(context: Context, game_state: GameState, command_bus: CommandBus) -> void:
 	var target_id: int = context.new_round_player_id
 	if target_id == -1:
-		var player_count: int = game_state.player_manager.get_player_count()
-		if player_count == 0:
-			return
-		var current_index: int = game_state.player_manager.get_seat_index_by_player_id(game_state.stage_manager.current_player_id)
-		var next_index: int = (current_index + 1) % player_count
-		var next_player: Player = game_state.player_manager.get_player_by_seat(next_index)
+		var next_player: Player = game_state.player_manager.get_next_seated_player(game_state.stage_manager.current_player_id)
 		if next_player == null:
 			return
 		target_id = next_player.get_id()

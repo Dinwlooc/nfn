@@ -10,6 +10,8 @@ const TABLE: int = ViewMode.TABLE
 const MENU_SCENE: String = "res://core/tscn/meum/main_meum.tscn"
 ## 错误文案可见停留时长（秒）
 const ERROR_DISPLAY_SECONDS: float = 1.0
+## 终局结果播报在中央文本管理器中的生成器身份（不与 GameHintProvider 冲突）
+const MATCH_RESULT_PROVIDER_ID: int = -1001
 ## 闲置牌桌场景（main_game 在 room_shell_hosted 下仅渲染牌桌，不装配 System）
 const IDLE_TABLE_SCENE: PackedScene = preload("res://core/tscn/game/main_game.tscn")
 ## 牌桌逻辑分辨率（16:9 固定子视口与本体尺寸）
@@ -143,6 +145,8 @@ func _ready() -> void:
 	session_layer.room_closed.connect(_on_room_closed)
 	session_layer.room_ready.connect(_on_room_ready)
 	session_layer.room_state_changed.connect(_on_room_state_changed)
+	session_layer.user_pack_changed.connect(_on_user_pack_changed)
+	session_layer.match_result_received.connect(_on_match_result_received)
 	session_layer.room_notice_shown.connect(_on_room_notice_shown)
 	session_layer.match_started.connect(_on_match_started)
 	session_layer.match_ended.connect(_on_match_ended)
@@ -184,7 +188,7 @@ func _input(event: InputEvent) -> void:
 		return
 	get_viewport().set_input_as_handled()
 
-## 处理全局快捷键：ESC 分级为关轮盘→收起聊天→失焦输入→TABLE 退回 ROOM；T/Enter 开关聊天窗口
+## 处理全局快捷键：ESC 分级为关轮盘→收起聊天→失焦输入→TABLE 退回 ROOM；T 开关聊天窗口
 ## @side_effect
 func _unhandled_input(event: InputEvent) -> void:
 	var key_event: InputEventKey = event as InputEventKey
@@ -209,7 +213,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			set_view_mode(ROOM, true)
 			viewport.set_input_as_handled()
 		return
-	if key_event.keycode == KEY_T or key_event.keycode == KEY_ENTER or key_event.keycode == KEY_KP_ENTER:
+	if key_event.keycode == KEY_T:
 		if _is_text_input_focused():
 			return
 		if _chat_panel == null or not _chat_panel.has_method("toggle_panel"):
@@ -244,6 +248,8 @@ func _stop_active_system() -> void:
 		return
 	var system: Node = _idle_table.get_node_or_null("System")
 	if system != null and system.has_method(&"shutdown_match"):
+		if system.has_signal(&"victory_decided") and system.victory_decided.is_connected(_on_system_victory_decided):
+			system.victory_decided.disconnect(_on_system_victory_decided)
 		system.shutdown_match()
 ## 当前是否满足仅房主牌桌点击启动：未开局、本地房主、房间内仅房主、已连接且无在途启动
 func can_click_start() -> bool:
@@ -288,6 +294,36 @@ func _on_match_ended(_ended_match_id: int) -> void:
 	_sync_table_input_mode()
 	_layout_table_frame(get_viewport_rect().size)
 	game_ended.emit()
+## 房主系统判定终局胜负：请求会话层广播结果并安排结算播报后的回房
+## @signal_listener
+func _on_system_victory_decided(result: MatchResult) -> void:
+	if _leaving:
+		return
+	session_layer.finish_match_victory(result)
+## 收到终局结果（房主本地或客户端广播）：中央文本播报胜利/平局
+## @signal_listener
+func _on_match_result_received(result: MatchResult) -> void:
+	_announce_match_result(result)
+## 中央文本播报终局结果：获胜玩家 id 经对局映射反查 user_id 后取 UserPack 权威昵称，平局显示平局
+## @side_effect
+func _announce_match_result(result: MatchResult) -> void:
+	if result == null:
+		return
+	var text: String = "平局"
+	if not result.is_draw:
+		var winner_names: PackedStringArray = PackedStringArray()
+		for winner_player_id: int in result.winner_player_ids:
+			var winner_user_id: int = 0
+			for candidate_user_id: int in _match_user_player_ids.keys():
+				if int(_match_user_player_ids[candidate_user_id]) == winner_player_id:
+					winner_user_id = candidate_user_id
+					break
+			winner_names.append(_member_name(session_layer.get_room_state(), winner_user_id) if winner_user_id > 0 else "玩家%d" % winner_player_id)
+		text = "%s 获胜" % "、".join(winner_names) if not winner_names.is_empty() else "对局结束"
+	var render_control: RenderControl = _resolve_current_render_control()
+	if render_control == null or render_control.render_context == null:
+		return
+	render_control.render_context.text_manager.push_text(RenderArea.DefaultArea.CENTER, RenderContext.PUBLIC_PLAYER_ID, MATCH_RESULT_PROVIDER_ID, text)
 
 ## 切换 ROOM/TABLE 视图模式（支持缓动与重入打断继续）
 ## @side_effect
@@ -609,13 +645,17 @@ func _on_match_started(data: Variant) -> void:
 	_match_user_player_ids.clear()
 	_match_seat_player_ids.clear()
 	if data != null and data.members != null:
-		for member_index: int in range(data.members.size()):
-			var member: Variant = data.members[member_index]
+		for member: Variant in data.members:
 			if member == null:
 				continue
-			_match_seat_player_ids[int(member.seat_index)] = 2 + member_index
+			var member_player_id: int = int(member.player_id)
+			if member_player_id <= 0:
+				continue
+			_match_seat_player_ids[int(member.seat_index)] = member_player_id
 			if int(member.owner_user_id) > 0:
-				_match_user_player_ids[int(member.owner_user_id)] = 2 + member_index
+				_match_user_player_ids[int(member.owner_user_id)] = member_player_id
+			if int(member.controller_user_id) > 0:
+				_match_user_player_ids[int(member.controller_user_id)] = member_player_id
 	if session_layer.get_mode() == LaunchContext.Mode.CREATE:
 		if _idle_table != null and _idle_table.has_method(&"mount_system"):
 			_idle_table.mount_system()
@@ -624,6 +664,8 @@ func _on_match_started(data: Variant) -> void:
 		if system != null and system.has_method(&"start_match"):
 			if not system.snapshot_captured.is_connected(_on_system_snapshot_captured):
 				system.snapshot_captured.connect(_on_system_snapshot_captured)
+			if system.has_signal(&"victory_decided"):
+				system.victory_decided.connect(_on_system_victory_decided)
 			system.start_match(data.members)
 	set_view_mode(TABLE, true)
 	if should_request_snapshot_for_start(data):
@@ -638,7 +680,7 @@ func _on_snapshot_requested(user_id: int) -> void:
 	if system == null or not system.has_method(&"request_snapshot"):
 		return
 	_pending_snapshot_users[user_id] = true
-	system.request_snapshot(user_id)
+	system.request_snapshot(user_id, session_layer.resolve_viewer_player_id(user_id))
 ## 对局中重连/中途加入：通知系统按稳定 user_id 重绑 Player.peer_id 与操作校验映射
 ## @signal_listener
 func _on_player_rebind_requested(user_id: int, peer_id: int) -> void:
@@ -691,6 +733,31 @@ func _on_room_state_changed(_state: Variant) -> void:
 		return
 	_room_state_dirty = false
 	_render_room_state()
+## 用户级属性包变化：离开或牌桌未就绪时跳过；非 ROOM 态或转场中仅记脏，落回 ROOM 终态时补渲染
+## @signal_listener
+func _on_user_pack_changed(_pack: Variant) -> void:
+	if _leaving or not table_frame.visible:
+		return
+	if _view_mode == TABLE:
+		_refresh_table_identity_labels()
+	if _view_mode != ROOM or is_view_transitioning():
+		_room_state_dirty = true
+		return
+	_room_state_dirty = false
+	_render_room_state()
+## 刷新牌桌玩家卡身份标识：向玩家区渲染项重发数据请求，由卡面重读 UserPack 昵称与在线态
+## @side_effect
+func _refresh_table_identity_labels() -> void:
+	var render_control: RenderControl = _resolve_current_render_control()
+	if render_control == null or render_control.render_context == null:
+		return
+	var players_area: ItemRenderArea = render_control.render_context.get_players_area()
+	if players_area == null:
+		return
+	for raw_item: RenderItem in players_area.items_pool:
+		if raw_item == null or not is_instance_valid(raw_item) or raw_item.data == null:
+			continue
+		raw_item.data_requested.emit(raw_item, RenderEvent.NULL_EVENT)
 
 ## 房间操作被拒提示：写入大厅状态文案
 ## @signal_listener
@@ -752,6 +819,10 @@ func _build_lobby_view_model(state: Variant) -> Variant:
 ## 读取成员显示名，缺失时回落默认名
 ## @pure
 func _member_name(state: Variant, user_id: int) -> String:
+	if session_layer != null and session_layer.has_method("get_user_pack"):
+		var pack: Variant = session_layer.get_user_pack(user_id)
+		if pack != null and not String(pack.user_name).is_empty():
+			return String(pack.user_name)
 	if state.member_names.has(user_id):
 		return str(state.member_names[user_id])
 	return "Player%d" % user_id
@@ -1011,9 +1082,7 @@ func _launch_egg_message(message: Variant) -> void:
 ## @pure
 func _plugin_sender_label(user_id: int) -> String:
 	var state: Variant = session_layer.get_room_state() if session_layer != null else null
-	if state != null and state.member_names.has(user_id):
-		return String(state.member_names[user_id])
-	return "Player%d" % user_id
+	return _member_name(state, user_id)
 ## 当前是否存在聚焦中的文本输入控件（LineEdit/TextEdit）
 ## @pure
 func _is_text_input_focused() -> bool:

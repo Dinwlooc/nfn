@@ -251,13 +251,21 @@ func _current_room_state() -> Variant:
 	if session == null or not session.has_method("get_room_state"):
 		return null
 	return session.get_room_state()
-## 判断玩家 id 是否在当前房间席位数允许的玩家 id 范围内（玩家 id = 2 + 入局序号）
+## 判断玩家 id 是否属于当前房间态席位已分配的 player_id（局前/回房后集合为空时回退 2..<2+max_seat_count 范围校验）
 ## @pure
 func _is_valid_player_id(player_id: int) -> bool:
+	if player_id <= 0:
+		return false
 	var state: Variant = _current_room_state()
 	if state == null:
 		return player_id >= 2 and player_id <= 17
-	return player_id >= 2 and player_id < 2 + int(state.max_seat_count)
+	var assigned: Dictionary[int, bool] = {}
+	for raw_seat: Variant in state.seats:
+		if raw_seat != null and int(raw_seat.player_id) > 0:
+			assigned[int(raw_seat.player_id)] = true
+	if assigned.is_empty():
+		return player_id >= 2 and player_id < 2 + int(state.max_seat_count)
+	return assigned.has(player_id)
 ## 服务端处理砸蛋：目标为人类成员（非发送者）或 AI 席；通过后全房广播（含投掷者，供其本地渲染）
 ## @side_effect
 func _handle_egg_message(message: Variant) -> StringName:

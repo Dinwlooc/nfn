@@ -14,7 +14,14 @@ const RoomNoticeDataScript: Script = preload("res://core/Class/Shared/RoomRules/
 ## 快照线协议编解码器脚本（预加载常量；无头模式不依赖全局类缓存）
 const SnapshotSerializerScript: Script = preload("res://core/Class/Transport/Serializer/SnapshotSerializer.gd")
 ## 席位控制者类型枚举脚本
+## 席位控制者类型枚举脚本
 const RoomSeatDataScript: Script = preload("res://core/Class/Shared/RoomRules/RoomSeatData.gd")
+## 开局命令脚本（预分配 player_id 静态入口）
+const GameStartCommandScript: Script = preload("res://core/Class/System/Command/ScheduleCommand/GameStartCommand.gd")
+## 用户级属性协议数据脚本
+const UserPackScript: Script = preload("res://core/Class/Shared/RoomRules/UserPack.gd")
+## 终局结果协议数据脚本
+const MatchResultDataScript: Script = preload("res://core/Class/Shared/RoomRules/MatchResultData.gd")
 ## 重建期增量缓冲上限（超出判 gap 并中止重建）
 const REBUILD_BUFFER_LIMIT: int = 256
 
@@ -45,6 +52,12 @@ signal player_rebind_requested(user_id: int, peer_id: int)
 ## 原子控制权切换完成校验后通知房主系统层切换纪元、映射与响应权
 ## @emitter
 signal control_switch_requested(owner_user_id: int, new_peer_id: int)
+## 用户级属性包变化（昵称或在线态更新）
+## @emitter
+signal user_pack_changed(pack: TransPack)
+## 收到终局结果（房主本地判定或服务器广播）
+## @emitter
+signal match_result_received(result: MatchResult)
 
 ## 当前进入模式
 var _mode: LaunchContext.Mode = LaunchContext.Mode.CREATE
@@ -74,6 +87,10 @@ var last_ended_match_id: int = 0
 var _active_start_data: Variant = null
 ## 服务端维护的 peer_id → user_id（断线时反查成员）
 var _peer_user_ids: Dictionary[int, int] = {}
+## 当前房间成员的用户级属性包（user_id → UserPack；昵称唯一权威来源）
+var _user_packs: Dictionary[int, TransPack] = {}
+## 自然终局结算播报后回房的等待秒数（夹具可调 0）
+var settle_display_seconds: float = 1.5
 ## 重建 MatchSlot 回调：由房间外壳提供，返回新建后的 RenderControl
 var rebuild_slot_callback: Callable
 ## 是否处于静默重建期（期间渲染包进入缓冲而不转发）
@@ -111,6 +128,50 @@ func is_host() -> bool:
 ## @pure
 func get_room_state() -> Variant:
 	return room_state
+## 读取指定用户的用户级属性包（未命中返回 null）
+## @nullable_pure
+func get_user_pack(user_id: int) -> Variant:
+	return _user_packs.get(user_id, null)
+## 读取指定用户的权威昵称（未命中回落默认名）
+## @pure
+func get_user_name(user_id: int) -> String:
+	var pack: Variant = _user_packs.get(user_id, null)
+	if pack != null and not String(pack.user_name).is_empty():
+		return String(pack.user_name)
+	return "Player%d" % user_id
+## 指定用户是否在线（未命中返回 false）
+## @pure
+func is_user_online(user_id: int) -> bool:
+	var pack: Variant = _user_packs.get(user_id, null)
+	if pack == null:
+		return false
+	return bool(pack.is_online)
+## 按对局玩家 id 反查 user_id：经权威席位 player_id 映射（先控制者后归属者）
+## @pure
+func get_user_id_by_player_id(player_id: int) -> int:
+	if player_id <= 0 or room_state == null:
+		return 0
+	for raw_seat: Variant in room_state.seats:
+		if raw_seat == null or int(raw_seat.player_id) != player_id:
+			continue
+		if int(raw_seat.controller_user_id) > 0:
+			return int(raw_seat.controller_user_id)
+		return int(raw_seat.owner_user_id)
+	return 0
+## 按对局玩家 id 读取 UserPack 权威昵称（未命中返回空串）
+## @pure
+func get_user_name_by_player_id(player_id: int) -> String:
+	var user_id: int = get_user_id_by_player_id(player_id)
+	if user_id <= 0:
+		return ""
+	return get_user_name(user_id)
+## 按对局玩家 id 读取在线态（无绑定人类的 AI 席视为在线）
+## @pure
+func is_user_online_by_player_id(player_id: int) -> bool:
+	var user_id: int = get_user_id_by_player_id(player_id)
+	if user_id <= 0:
+		return true
+	return is_user_online(user_id)
 ## 本端用户 id
 ## @pure
 func get_self_user_id() -> int:
@@ -140,6 +201,7 @@ func start_from_launch_context() -> void:
 	last_ended_match_id = 0
 	_active_start_data = null
 	_peer_user_ids.clear()
+	_user_packs.clear()
 	var context: LaunchContext = GlobalRegistry.get_launch_context()
 	_mode = context.mode
 	var manager: NetworkManager = GlobalTransport.network_manager
@@ -161,6 +223,7 @@ func leave_room(reason: StringName = &"left") -> void:
 		return
 	_closing = true
 	_active_start_data = null
+	_user_packs.clear()
 	_disconnect_network_signals()
 	last_error_code = reason
 	GlobalTransport.network_manager.close()
@@ -300,6 +363,17 @@ func request_set_nickname(nickname: String) -> StringName:
 	request.action = RoomRequestDataScript.SET_NICKNAME
 	request.value_text = nickname
 	return submit_request(request)
+## 解析用户在本局视角用的 player_id：经权威席位 player_id 按控制者 user_id 查找，未绑定/观战返回公共观战 id 1（设计 3.1.4/11.5）
+## @pure
+func resolve_viewer_player_id(user_id: int) -> int:
+	if user_id <= 0 or room_state == null:
+		return GlobalConstants.PUBLIC_PLAYER_ID
+	for raw_seat: Variant in room_state.seats:
+		if raw_seat == null:
+			continue
+		if int(raw_seat.player_id) > 0 and int(raw_seat.controller_user_id) == user_id:
+			return int(raw_seat.player_id)
+	return GlobalConstants.PUBLIC_PLAYER_ID
 ## 请求房主添加 AI 席
 func request_add_ai() -> StringName:
 	var request: Variant = RoomRequestDataScript.new()
@@ -359,6 +433,32 @@ func request_end_match() -> StringName:
 	_broadcast_state()
 	match_ended.emit(ended_id)
 	return &""
+## 房主处理自然终局：广播终局结果并本地派发，等待结算播报后回房
+## @side_effect
+func finish_match_victory(result: MatchResult) -> void:
+	if _closing or _mode != LaunchContext.Mode.CREATE or result == null:
+		return
+	var data: Variant = MatchResultDataScript.new()
+	data.match_id = match_id
+	data.winner_team_ids = result.winner_team_ids.duplicate()
+	data.winner_player_ids = result.winner_player_ids.duplicate()
+	data.is_draw = result.is_draw
+	GlobalTransport.rpc_id(0, &"receive_match_result", RoomProtocolSerializerScript.serialize(data))
+	match_result_received.emit(result)
+	_finish_match_after_settling()
+## 结算播报等待后结束对局并广播：清局态、回写结束水位、重置准备并通知回房
+## @side_effect
+func _finish_match_after_settling() -> void:
+	if settle_display_seconds > 0.0:
+		await get_tree().create_timer(settle_display_seconds).timeout
+	if _closing or _mode != LaunchContext.Mode.CREATE or _active_start_data == null or match_id <= 0:
+		return
+	var ended_id: int = match_id
+	_mark_match_ended(ended_id)
+	GlobalTransport.rpc_id(0, &"receive_match_end", ended_id)
+	RoomRulesScript.reset_ready_for_new_round(room_state)
+	_broadcast_state()
+	match_ended.emit(ended_id)
 ## 请求房主正式开局（seed_value 为 0 时由服务端随机取种子）
 func request_start_match(seed_value: int = 0) -> StringName:
 	var request: Variant = RoomRequestDataScript.new()
@@ -457,6 +557,7 @@ func handle_room_state(data: PackedByteArray) -> void:
 		return
 	room_state = state
 	_last_state_revision = revision
+	_prune_user_packs(state)
 	room_state_changed.emit(room_state)
 ## 收到房间通知（错误/踢出）
 ## @side_effect
@@ -467,6 +568,31 @@ func handle_room_notice(data: PackedByteArray) -> void:
 	if notice.get_class_name() != &"RoomNoticeData":
 		return
 	_deliver_notice(notice)
+## 客户端/房主收到用户级属性包广播：写入成员属性表并派发变化
+## @side_effect
+func handle_user_pack(data: PackedByteArray) -> void:
+	if _closing:
+		return
+	var pack: Variant = RoomProtocolSerializerScript.deserialize(data)
+	if pack == null or pack.get_class_name() != &"UserPack":
+		return
+	if int(pack.user_id) <= 0:
+		return
+	_user_packs[int(pack.user_id)] = pack
+	user_pack_changed.emit(pack)
+## 客户端/房主收到服务器广播的终局结果：转为 MatchResult 并派发
+## @side_effect
+func handle_match_result(data: PackedByteArray) -> void:
+	if _closing:
+		return
+	var pack: Variant = RoomProtocolSerializerScript.deserialize(data)
+	if pack == null or pack.get_class_name() != &"MatchResultData":
+		return
+	var result: MatchResult = MatchResult.new()
+	result.winner_team_ids = pack.winner_team_ids.duplicate()
+	result.winner_player_ids = pack.winner_player_ids.duplicate()
+	result.is_draw = bool(pack.is_draw)
+	match_result_received.emit(result)
 ## 收到正式开局数据
 ## @side_effect
 func handle_match_start(data: PackedByteArray) -> void:
@@ -492,6 +618,7 @@ func _emit_closed(reason: StringName) -> void:
 		return
 	_closing = true
 	_active_start_data = null
+	_user_packs.clear()
 	_clear_match_rebuild_state()
 	_disconnect_network_signals()
 	last_error_code = reason
@@ -502,13 +629,15 @@ func _emit_closed(reason: StringName) -> void:
 func _on_session_established(user_id: int, is_local: bool) -> void:
 	if is_local:
 		self_user_id = user_id
-		if _mode == LaunchContext.Mode.CREATE and room_state == null:
+		if _mode == LaunchContext.Mode.CREATE:
 			var host_manager: NetworkManager = GlobalTransport.network_manager
 			var host_name: String = "Player%d" % user_id
 			if host_manager.users.has(user_id):
 				host_name = host_manager.users[user_id].name
-			room_state = RoomRulesScript.build_default_state(user_id, host_name, 2)
-			_last_state_revision = int(room_state.state_revision)
+			if room_state == null:
+				room_state = RoomRulesScript.build_default_state(user_id, host_name, 2)
+				_last_state_revision = int(room_state.state_revision)
+			_register_user_pack(user_id, host_name, true)
 		return
 	if _mode != LaunchContext.Mode.CREATE or room_state == null:
 		return
@@ -522,6 +651,13 @@ func _on_session_established(user_id: int, is_local: bool) -> void:
 		player_rebind_requested.emit(user_id, manager.get_peer_id_by_user(user_id))
 		call_deferred(&"_send_match_start_to_user", user_id)
 	_broadcast_state()
+	var existing_pack: Variant = _user_packs.get(user_id, null)
+	var authoritative_name: String = user_name
+	if existing_pack != null and not String(existing_pack.user_name).is_empty():
+		authoritative_name = String(existing_pack.user_name)
+	var pack: Variant = _register_user_pack(user_id, authoritative_name, true)
+	_broadcast_user_pack(pack)
+	call_deferred(&"_send_user_packs_to_user", user_id)
 
 ## 向对局中重连/中途加入的用户补发当前 MatchStartData（在 ack 与 room_state 之后延迟执行）
 ## @side_effect
@@ -549,13 +685,22 @@ func _on_peer_disconnected(peer_id: int) -> void:
 	_peer_user_ids.erase(peer_id)
 	if user_id <= 0 or _mode != LaunchContext.Mode.CREATE or room_state == null or _closing:
 		return
-	if _active_start_data != null:
-		player_rebind_requested.emit(user_id, -1)
+	if not RoomRulesScript.has_member(room_state, user_id):
+		_user_packs.erase(user_id)
 		return
-	var error_code: StringName = RoomRulesScript.remove_user(room_state, user_id)
-	if error_code != &"":
+	if user_id == int(room_state.host_user_id):
 		return
-	_broadcast_state()
+	if _active_start_data == null or RoomRulesScript.find_seat(room_state, user_id) < 0:
+		var error_code: StringName = RoomRulesScript.remove_user(room_state, user_id)
+		if error_code != &"":
+			return
+		_user_packs.erase(user_id)
+		_broadcast_state()
+		return
+	player_rebind_requested.emit(user_id, -1)
+	if _user_packs.has(user_id):
+		var offline_pack: Variant = _register_user_pack(user_id, "", false)
+		_broadcast_user_pack(offline_pack)
 ## 加入连接与握手成功
 ## @signal_listener
 func _on_connection_succeeded() -> void:
@@ -587,6 +732,8 @@ func _process_request(sender_user_id: int, request: Variant) -> StringName:
 		_send_notice(sender_user_id, &"request_result", error_code, "")
 		return error_code
 	_broadcast_state()
+	if request.action == RoomRequestDataScript.SET_NICKNAME:
+		_broadcast_user_pack(_user_packs.get(sender_user_id, null))
 	return &""
 ## 应用单条房间操作（除开局外）
 ## @side_effect
@@ -597,12 +744,16 @@ func _apply_action(sender_user_id: int, request: Variant) -> StringName:
 		RoomRequestDataScript.KICK:
 			var kick_error: StringName = RoomRulesScript.kick_user(room_state, sender_user_id, request.target_user_id)
 			if kick_error == &"":
+				_user_packs.erase(int(request.target_user_id))
 				_send_notice(request.target_user_id, &"kicked", &"kicked", "")
 			return kick_error
 		RoomRequestDataScript.SET_SEAT_COUNT:
 			return RoomRulesScript.set_seat_count(room_state, sender_user_id, request.value_int)
 		RoomRequestDataScript.SET_NICKNAME:
-			return RoomRulesScript.set_nickname(room_state, sender_user_id, request.value_text)
+			var nickname_error: StringName = RoomRulesScript.set_nickname(room_state, sender_user_id, request.value_text)
+			if nickname_error == &"":
+				_apply_nickname(sender_user_id, request.value_text)
+			return nickname_error
 		RoomRequestDataScript.ADD_AI:
 			return RoomRulesScript.add_ai_seat(room_state, sender_user_id)
 		RoomRequestDataScript.REMOVE_AI:
@@ -641,6 +792,10 @@ func _process_start_match(sender_user_id: int, request: Variant) -> StringName:
 	if seed_value == 0:
 		seed_value = randi()
 	var start_data: Variant = RoomRulesScript.build_start_data(candidate, sender_user_id, seed_value, next_match_id)
+	var preallocate_error: StringName = GameStartCommandScript.preallocate_player_ids(candidate, start_data)
+	if preallocate_error != &"":
+		_send_notice(sender_user_id, &"request_result", preallocate_error, "")
+		return preallocate_error
 	_active_start_data = start_data
 	room_state = candidate
 	match_id = next_match_id
@@ -664,6 +819,7 @@ func _apply_match_start(start_data: Variant) -> void:
 func _mark_match_ended(ended_match_id: int) -> void:
 	_active_start_data = null
 	_clear_match_rebuild_state()
+	RoomRulesScript.clear_seat_player_ids(room_state)
 	last_ended_match_id = maxi(last_ended_match_id, ended_match_id)
 	GlobalTransport.transport.apply_remote_match_start(0)
 ## 客户端处理服务器广播的提前结束对局：校验当前对局与结束水位，重复或过期包忽略
@@ -737,6 +893,60 @@ func _clear_match_rebuild_state() -> void:
 	_rebuild_snapshot = null
 	_rebuild_buffer.clear()
 	_rebuild_buffer_seqs.clear()
+## 清空对端用户级属性包（会话关闭入口共用）
+## @side_effect
+func _clear_user_packs() -> void:
+	_user_packs.clear()
+## 登记或更新用户级属性包并本地派发变化信号（不广播）
+## @side_effect
+func _register_user_pack(user_id: int, user_name: String, is_online: bool) -> Variant:
+	var pack: Variant = _user_packs.get(user_id, null)
+	if pack == null:
+		pack = UserPackScript.new()
+		pack.user_id = user_id
+		_user_packs[user_id] = pack
+	if not user_name.is_empty():
+		pack.user_name = user_name
+	pack.is_online = is_online
+	user_pack_changed.emit(pack)
+	return pack
+## 广播单个用户级属性包（本端变化信号由调用方派发）
+## @side_effect
+func _broadcast_user_pack(pack: Variant) -> void:
+	if pack == null or room_state == null:
+		return
+	var data: PackedByteArray = RoomProtocolSerializerScript.serialize(pack)
+	GlobalTransport.rpc_id(0, &"receive_user_pack", data)
+## 向指定用户补发当前全部成员的用户级属性包（握手应答后的延迟入口）
+## @side_effect
+func _send_user_packs_to_user(user_id: int) -> void:
+	if _closing or _mode != LaunchContext.Mode.CREATE or room_state == null:
+		return
+	if not RoomRulesScript.has_member(room_state, user_id):
+		return
+	var peer_id: int = GlobalTransport.network_manager.get_peer_id_by_user(user_id)
+	if peer_id <= 1:
+		return
+	for pack: Variant in _user_packs.values():
+		var data: PackedByteArray = RoomProtocolSerializerScript.serialize(pack)
+		GlobalTransport.rpc_id(peer_id, &"receive_user_pack", data)
+## 同步昵称到传输层用户表与权威用户级属性包（不广播房间态）
+## @side_effect
+func _apply_nickname(user_id: int, nickname: String) -> void:
+	var trimmed: String = nickname.strip_edges()
+	GlobalTransport.network_manager.set_user_name(user_id, trimmed)
+	var existing_pack: Variant = _user_packs.get(user_id, null)
+	var is_online: bool = bool(existing_pack.is_online) if existing_pack != null else GlobalTransport.network_manager.get_peer_id_by_user(user_id) > 0
+	_register_user_pack(user_id, trimmed, is_online)
+## 清理已不在房间成员集合中的用户级属性包
+## @side_effect
+func _prune_user_packs(state: Variant) -> void:
+	var stale_ids: Array[int] = []
+	for user_id: int in _user_packs.keys():
+		if not RoomRulesScript.has_member(state, user_id):
+			stale_ids.append(user_id)
+	for user_id: int in stale_ids:
+		_user_packs.erase(user_id)
 ## 广播房间态：修订号递增，先登记本地已见修订避免重复派发
 ## @side_effect
 func _broadcast_state() -> void:
@@ -782,6 +992,7 @@ func _close_by_kick() -> void:
 	if _closing:
 		return
 	_closing = true
+	_user_packs.clear()
 	_disconnect_network_signals()
 	last_error_code = &"kicked"
 	last_error_text = describe_reason(&"kicked")

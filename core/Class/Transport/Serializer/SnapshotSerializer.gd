@@ -1,17 +1,19 @@
 ## M2a-2 全量快照线协议编解码器：MatchSnapshot（服务端 DTO）与 PackedByteArray 互转。
-## 协议版本 3：移除席位 owner_user_id 字段；is_full_update 恒为 true；BuffPack 本版不携带版本字段。
+## 协议版本 4：末尾追加终局 winner_player_ids（有界 varint 读取）；is_full_update 恒为 true；BuffPack 本版不携带版本字段。
 extends RefCounted
 class_name SnapshotSerializer
 
 ## 快照线协议版本（不匹配即拒解码）
-const PROTOCOL_VERSION: int = 3
+const PROTOCOL_VERSION: int = 4
 ## 快照 DTO 脚本（预加载常量；无头模式不依赖全局类缓存）
 const MatchSnapshotScript: Script = preload("res://core/Class/System/Snapshot/MatchSnapshot.gd")
 ## 单数组长度上限（防损坏包造成超大分配）
 const MAX_ARRAY_COUNT: int = 100000
+## 单个 varint 最大字节数（64 位 zigzag 编码上限）
+const MAX_VARINT_BYTES: int = 10
 
 #==public==
-## 序列化快照：固定字段按协议版本 2 顺序写出；空快照或非法快照返回空字节数组
+## 序列化快照：固定字段按快照协议 `PROTOCOL_VERSION` 顺序写出；空快照或非法快照返回空字节数组
 ## @pure
 static func serialize(snapshot: Variant) -> PackedByteArray:
 	if snapshot == null:
@@ -70,6 +72,7 @@ static func serialize(snapshot: Variant) -> PackedByteArray:
 	SerializationUtil.write(buffer, bool(snapshot.is_settling))
 	SerializationUtil.write(buffer, snapshot.winner_team_ids)
 	SerializationUtil.write(buffer, bool(snapshot.is_draw))
+	SerializationUtil.write(buffer, snapshot.winner_player_ids)
 	return buffer.data_array
 
 ## 反序列化快照：版本不符、非全量、尾部余字节或字段缺失均返回 null（不半应用）
@@ -179,11 +182,45 @@ static func deserialize(bytes: PackedByteArray) -> Variant:
 	snapshot.is_settling = SerializationUtil.read(buffer, TYPE_BOOL)
 	snapshot.winner_team_ids = SerializationUtil.read(buffer, TYPE_PACKED_INT32_ARRAY)
 	snapshot.is_draw = SerializationUtil.read(buffer, TYPE_BOOL)
+	var winner_player_ids: Variant = _read_bounded_int32_array(buffer)
+	if winner_player_ids == null:
+		return null
+	snapshot.winner_player_ids = winner_player_ids
 	if buffer.get_available_bytes() != 0:
 		return null
 	return snapshot
 
 #==private==
+## 有界读取 zigzag varint：可用字节不足、超过最大字节数或未终止即返回 null
+static func _read_bounded_varint(buffer: StreamPeerBuffer) -> Variant:
+	var result: int = 0
+	var shift: int = 0
+	var byte_count: int = 0
+	while byte_count < MAX_VARINT_BYTES:
+		if buffer.get_available_bytes() <= 0:
+			return null
+		var current: int = buffer.get_u8()
+		byte_count += 1
+		result |= (current & 0x7F) << shift
+		if (current & 0x80) == 0:
+			return (result >> 1) ^ -(result & 1)
+		shift += 7
+	return null
+## 有界读取 int32 数组：数量越界或任一元素截断即返回 null
+static func _read_bounded_int32_array(buffer: StreamPeerBuffer) -> Variant:
+	var count_value: Variant = _read_bounded_varint(buffer)
+	if count_value == null:
+		return null
+	var count: int = int(count_value)
+	if count < 0 or count > MAX_ARRAY_COUNT:
+		return null
+	var result: PackedInt32Array = PackedInt32Array()
+	for _i: int in range(count):
+		var element_value: Variant = _read_bounded_varint(buffer)
+		if element_value == null:
+			return null
+		result.append(int(element_value))
+	return result
 ## 反序列化单个物品包字节：失败返回 null
 ## @pure
 static func _deserialize_item(item_bytes: PackedByteArray) -> ItemPack:

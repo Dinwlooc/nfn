@@ -40,6 +40,12 @@ static func find_seat(state: RoomStateDataScript, user_id: int) -> int:
 		if seat != null and seat.owner_user_id == user_id:
 			return seat.seat_index
 	return -1
+## 判断用户是否仍为房间成员（席位、观战或成员昵称任一处存在）
+## @pure
+static func has_member(state: RoomStateDataScript, user_id: int) -> bool:
+	if state == null or user_id <= 0:
+		return false
+	return _has_user(state, user_id)
 ## 查找指定当前控制者所在席位索引，找不到或 user_id <= 0 返回 -1
 ## @pure
 static func find_seat_by_controller(state: RoomStateDataScript, user_id: int) -> int:
@@ -223,6 +229,7 @@ static func set_seat_count(state: RoomStateDataScript, host_user_id: int, count:
 				shrunk_teams.append(team_id)
 			state.enabled_team_ids = shrunk_teams
 			apply_team_assignment(state)
+			_clear_non_host_ready(state)
 	return &""
 ## 房主在最低空席添加 AI 席位
 static func add_ai_seat(state: RoomStateDataScript, host_user_id: int) -> StringName:
@@ -234,6 +241,7 @@ static func add_ai_seat(state: RoomStateDataScript, host_user_id: int) -> String
 	var ai_seat: RoomSeatDataScript = _build_ai_seat(free_index)
 	_insert_seat_sorted(state, ai_seat)
 	apply_team_assignment(state)
+	_clear_non_host_ready(state)
 	return &""
 ## 房主移除指定索引的 AI 席位
 static func remove_ai_seat(state: RoomStateDataScript, host_user_id: int, seat_index: int) -> StringName:
@@ -247,6 +255,7 @@ static func remove_ai_seat(state: RoomStateDataScript, host_user_id: int, seat_i
 		return &"not_ai_seat"
 	state.seats.remove_at(seat_array_idx)
 	apply_team_assignment(state)
+	_clear_non_host_ready(state)
 	return &""
 ## 房主切换游戏模式：团队战缺省补 [1, 2] 并置交叉策略，各自为战强制全随机但保留阵营配置
 static func set_game_mode(state: RoomStateDataScript, host_user_id: int, game_mode: int) -> StringName:
@@ -257,6 +266,8 @@ static func set_game_mode(state: RoomStateDataScript, host_user_id: int, game_mo
 		and game_mode != RoomStateDataScript.GameMode.TEAM
 	):
 		return &"invalid_game_mode"
+	if state.game_mode == game_mode:
+		return &""
 	state.game_mode = game_mode
 	if game_mode == RoomStateDataScript.GameMode.TEAM:
 		var unique_teams: PackedInt32Array = _unique_sorted_teams(state.enabled_team_ids)
@@ -267,6 +278,7 @@ static func set_game_mode(state: RoomStateDataScript, host_user_id: int, game_mo
 	if game_mode != RoomStateDataScript.GameMode.TEAM:
 		state.arrangement_mode = 0
 	apply_team_assignment(state)
+	_clear_non_host_ready(state)
 	return &""
 ## 房主设置启用队伍数量（2..max_seat_count 且上限 8），生成 1..count 阵营并重算分队
 static func set_team_count(state: RoomStateDataScript, host_user_id: int, count: int) -> StringName:
@@ -277,8 +289,11 @@ static func set_team_count(state: RoomStateDataScript, host_user_id: int, count:
 	var team_ids: PackedInt32Array = PackedInt32Array()
 	for team_id: int in range(1, count + 1):
 		team_ids.append(team_id)
+	if state.enabled_team_ids == team_ids:
+		return &""
 	state.enabled_team_ids = team_ids
 	apply_team_assignment(state)
+	_clear_non_host_ready(state)
 	return &""
 ## 房主或席位归属者修改指定席位阵营并执行分队校验写回（仅团队战可用）
 static func set_seat_team(
@@ -300,8 +315,12 @@ static func set_seat_team(
 		return &"forbidden"
 	if not _has_team(state.enabled_team_ids, team_id):
 		return &"invalid_team"
+	if seat.team_id == team_id:
+		return &""
 	seat.team_id = team_id
 	apply_team_assignment(state)
+	if actor_user_id != seat.owner_user_id:
+		_clear_non_host_ready(state)
 	return &""
 ## 房主修改开局排座模式：各自为战仅接受全随机（0），团队战仅接受交叉（1）或并肩（2）
 static func set_arrangement_mode(state: RoomStateDataScript, host_user_id: int, mode: int) -> StringName:
@@ -311,7 +330,10 @@ static func set_arrangement_mode(state: RoomStateDataScript, host_user_id: int, 
 		return &"invalid_arrangement"
 	if state.game_mode != RoomStateDataScript.GameMode.TEAM and mode != 0:
 		return &"invalid_arrangement"
+	if state.arrangement_mode == mode:
+		return &""
 	state.arrangement_mode = mode
+	_clear_non_host_ready(state)
 	return &""
 ## 设置指定席位的当前控制者与控制类型，校验三态不变量并防双控制者
 static func set_seat_controller(
@@ -373,6 +395,14 @@ static func reset_ready_for_new_round(state: RoomStateDataScript) -> void:
 	for seat: RoomSeatDataScript in state.seats:
 		if seat != null and seat.owner_user_id != 0:
 			seat.ready = false
+## 清空房间全部席位的当前对局 player_id（回房清零，设计 11.5）
+## @side_effect
+static func clear_seat_player_ids(state: RoomStateDataScript) -> void:
+	if state == null:
+		return
+	for seat: RoomSeatDataScript in state.seats:
+		if seat != null:
+			seat.player_id = 0
 static func build_start_data(
 	state: RoomStateDataScript,
 	host_user_id: int,
@@ -396,6 +426,7 @@ static func build_start_data(
 	var mode: SeatArrangementScript.ArrangementMode = _resolve_arrangement_mode(state)
 	var arranged_ids: PackedInt32Array = SeatArrangementScript.arrange(entries, mode, seed_value)
 	var members: Array[RoomSeatDataScript] = []
+	var source_seat_indices: PackedInt32Array = PackedInt32Array()
 	for final_idx: int in range(arranged_ids.size()):
 		var orig_seat_id: int = arranged_ids[final_idx]
 		var src_seat: RoomSeatDataScript = seat_by_id.get(orig_seat_id, null) as RoomSeatDataScript
@@ -404,13 +435,22 @@ static func build_start_data(
 		var cloned_seat: RoomSeatDataScript = _clone_seat(src_seat)
 		cloned_seat.seat_index = final_idx
 		members.append(cloned_seat)
+		source_seat_indices.append(orig_seat_id)
 	var start_data: MatchStartDataScript = MatchStartDataScript.new()
 	start_data.match_id = match_id
 	start_data.seed_value = seed_value
 	start_data.members = members
+	start_data.source_seat_indices = source_seat_indices
 	return start_data
 
 #==私有辅助方法==
+## 清除所有非房主人类席位的准备状态（AI 席与房主席保持不变）
+static func _clear_non_host_ready(state: RoomStateDataScript) -> void:
+	if state == null:
+		return
+	for seat: RoomSeatDataScript in state.seats:
+		if seat != null and seat.owner_user_id != 0 and seat.owner_user_id != state.host_user_id:
+			seat.ready = false
 static func _build_human_seat(seat_index: int, user_id: int, is_ready: bool) -> RoomSeatDataScript:
 	var seat: RoomSeatDataScript = RoomSeatDataScript.new()
 	seat.seat_index = seat_index
@@ -438,6 +478,7 @@ static func _clone_seat(src: RoomSeatDataScript) -> RoomSeatDataScript:
 	cloned.team_id = src.team_id
 	cloned.character_id = src.character_id
 	cloned.ready = src.ready
+	cloned.player_id = src.player_id
 	return cloned
 static func _insert_seat_sorted(state: RoomStateDataScript, seat: RoomSeatDataScript) -> void:
 	state.seats.append(seat)

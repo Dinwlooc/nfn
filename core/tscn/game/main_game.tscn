@@ -77,7 +77,6 @@ offset_bottom = 583.0
 render_control = NodePath("../..")
 
 [node name="StageFace" type="Control" parent="Control/AreaCenter" unique_id=734852879 node_paths=PackedStringArray("render_control")]
-visible = false
 anchors_preset = 0
 offset_left = 72.0
 offset_top = 184.0

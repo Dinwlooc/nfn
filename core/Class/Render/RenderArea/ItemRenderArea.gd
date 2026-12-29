@@ -66,6 +66,9 @@ func _process_item_set(item_set: RenderRequest.ItemSet) -> void:
 		push_error("RenderContext not set in RenderArea")
 		return
 	for item_pack in item_set.items:
+		if item_set.event_type == RenderRequest.ItemSet.EventType.DEATH:
+			_remove_dead_item(item_pack)
+			continue
 		var render_item: RenderItem = render_context.get_or_create_item(item_pack)
 		if render_item.area_name == &"":
 			var source_area: RenderArea = render_context.get_render_area(item_set.source_area_name, item_set.source_area_player_id)
@@ -104,6 +107,23 @@ func _process_item_remove(item_remove: RenderRequest.ItemRemoveSet) -> void:
 			continue
 		current_area.remove_item(render_item)
 		add_item(render_item)
+## 移除死亡玩家的渲染项：删除其挂载的专属子区域后从当前区域移除并回收渲染项
+## @side_effect
+func _remove_dead_item(item_pack: ItemPack) -> void:
+	if not render_context:
+		return
+	var render_item: RenderItem = render_context.get_item(item_pack)
+	if render_item == null:
+		return
+	for child: Node in render_item.get_children():
+		if child is RenderArea:
+			var child_area: RenderArea = child as RenderArea
+			render_item.remove_child(child_area)
+			render_context.remove_render_area(child_area.get_area_name(), child_area.player_id)
+	var current_area: RenderArea = render_context.get_render_area(render_item.area_name, render_item.player_id)
+	if current_area != null:
+		current_area.remove_item(render_item)
+	render_context.request_recycle_item(render_item)
 # ==================== 选择操作 ====================
 ## 处理[param item]的选中/取消选中逻辑，维护选中列表，并触发选择变化事件。
 func on_select(item: RenderItem) -> void:

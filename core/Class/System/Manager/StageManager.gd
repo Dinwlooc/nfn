@@ -157,6 +157,10 @@ func rollback_stage(game_state: GameState, command_bus: CommandBus) -> void:
 ## @internal
 func switch_to_main_stage(game_state: GameState, skip_count: int = 0, disallowed_stages: Array[StringName] = [], command_bus: CommandBus = null) -> void:
 	end_current_stage(game_state, command_bus)
+	var current_player: Player = game_state.player_manager.get_player_by_id(current_player_id)
+	if current_player == null or current_player.is_dead:
+		request_new_round.emit(current_player_id)
+		return
 	var actual_skip: int = skip_count
 	if not disallowed_stages.is_empty():
 		var current_name: StringName = current_stage.stage_name if current_stage else StringName(MAIN_STAGE_NAMES[0])
@@ -273,5 +277,9 @@ func _advance_to_next_main_stage(game_state: GameState, command_bus: CommandBus)
 ## 重置计时器请求信号处理
 ## @signal_listener @internal @no_escape
 func _on_stage_reset_timer_requested(new_time_limit: float) -> void:
-	if timer and current_stage and not current_stage.is_ended:
-		timer.timer_create(new_time_limit)
+	if not timer or not current_stage or current_stage.is_ended:
+		return
+	if new_time_limit <= 0.0:
+		timer.stop()
+		return
+	timer.timer_create(new_time_limit)

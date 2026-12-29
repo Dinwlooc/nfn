@@ -63,7 +63,7 @@ func _init(
 static func do_apply(context: Context, _game_state: GameState) -> void:
 	if context.is_virtual:
 		return
-	if not context.target_player:
+	if not context.target_player or context.target_player.is_dead:
 		return
 	if context.cached_attack_delta > 0:
 		context.target_player.add_morale_attack(context.cached_attack_delta)

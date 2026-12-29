@@ -83,6 +83,8 @@ func _charge_special_cards(player: Player, _morale_type: StringName, base_amount
 ## 所有命令完成，检查濒死。
 ## @signal_listener
 func _on_all_commands_completed(game_state: GameState) -> void:
+	if game_state.match_result != null:
+		return
 	if _is_in_dying_stage(game_state):
 		return
 	var start_seat: int = _get_current_player_seat_index(game_state)

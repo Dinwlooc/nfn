@@ -195,6 +195,10 @@ func _process_play_card_request(request: ItemsOperation, game_state: GameState, 
 		GlobalConsole._print(["守区攻防阶段：卡牌或玩家实例获取失败"])
 		request.cancel()
 		return
+	if source_player.is_dead:
+		GlobalConsole._print(["守区攻防阶段：死亡玩家不能出牌"])
+		request.cancel()
+		return
 	var rule_result: RuleCardPlay.RuleResult = RuleCardPlay.check_and_create_command(card, source_player, target_player, game_state)
 	if not rule_result.is_valid:
 		GlobalConsole._print(["守区攻防阶段：", rule_result.message])

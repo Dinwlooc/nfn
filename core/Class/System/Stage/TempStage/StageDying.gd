@@ -62,7 +62,6 @@ func enter(game_state: GameState, command_bus: CommandBus) -> void:
 ## @override @hook @no_escape @side_effect
 func pause(game_state: GameState, command_bus: CommandBus) -> void:
 	_revoke_response_permission(command_bus)
-	_stop_timer()
 	super.pause(game_state, command_bus)
 ## 恢复阶段
 ## @override @hook @no_escape @side_effect
@@ -74,7 +73,6 @@ func resume(game_state: GameState, command_bus: CommandBus) -> void:
 ## @override @hook @no_escape @side_effect
 func end_stage_effect(game_state: GameState, command_bus: CommandBus) -> void:
 	_revoke_response_permission(command_bus)
-	_stop_timer()
 	if is_player_dead(dying_player):
 		_generate_player_death_command(game_state, command_bus)
 	super.end_stage_effect(game_state, command_bus)
@@ -84,7 +82,6 @@ func timeout(_game_state: GameState, command_bus: CommandBus) -> void:
 	if is_ended or is_paused:
 		return
 	_pending_stage_end = true
-	_stop_timer()
 	if _is_locked:
 		return
 	request_end_stage(command_bus)
@@ -171,7 +168,6 @@ func _lock_response(_game_state: GameState, command_bus: CommandBus) -> void:
 		return
 	_is_locked = true
 	_revoke_response_permission(command_bus)
-	_stop_timer()
 ## 解锁响应
 ## @side_effect
 func _unlock_response(game_state: GameState, command_bus: CommandBus) -> void:
@@ -184,10 +180,6 @@ func _unlock_response(game_state: GameState, command_bus: CommandBus) -> void:
 ## @requester @side_effect
 func _reset_timer() -> void:
 	request_reset_timer.emit(_current_time_limit)
-## 请求停止计时器
-## @requester @side_effect
-func _stop_timer() -> void:
-	request_reset_timer.emit(0.0)
 ## 生成玩家死亡命令
 ## @side_effect
 func _generate_player_death_command(_game_state: GameState, command_bus: CommandBus) -> void:

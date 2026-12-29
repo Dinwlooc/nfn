@@ -52,6 +52,7 @@ static func do_init_setup(game_state: GameState, members_overriding: Array = [])
 	if not game_state.users:
 		game_state.player_manager.add_player(1)
 	game_state.player_manager.ensure_min_players(2)
+	record_participant_team_ids(game_state)
 	RuleTrans.send_player_delta_updates(game_state.player_manager.get_seated_players())
 
 ## 静态开始抽牌：创建新回合命令与抽牌命令
@@ -80,8 +81,55 @@ func _on_start_draw_phase(game_state: GameState, _context_overriding: Context) -
 func _on_done_phase(_game_state: GameState, _context_overriding: Context) -> void:
 	complete()
 
+## 开局按最终参战席顺序预分配 player_id 并回写权威房间席位（设计 9.8/11.5；由 SessionLayer 在广播 MatchStartData 前调用）
+## @side_effect
+static func preallocate_player_ids(state: Variant, start_data: Variant) -> StringName:
+	if state == null or start_data == null:
+		return &"preallocate_failed"
+	var seat_by_index: Dictionary[int, Variant] = {}
+	for raw_seat: Variant in state.seats:
+		if raw_seat == null:
+			continue
+		var seat_index_value: int = int(raw_seat.seat_index)
+		if seat_by_index.has(seat_index_value):
+			return &"preallocate_failed"
+		seat_by_index[seat_index_value] = raw_seat
+	var members: Array = start_data.members
+	var source_indices: PackedInt32Array = start_data.source_seat_indices
+	if members.is_empty() or source_indices.size() != members.size() or members.size() != seat_by_index.size():
+		return &"preallocate_failed"
+	var used: Dictionary[int, bool] = {}
+	var planned_orig: Dictionary[int, bool] = {}
+	for member_index: int in range(members.size()):
+		var member: Variant = members[member_index]
+		if member == null:
+			return &"preallocate_failed"
+		var player_id: int = 2 + member_index
+		if player_id <= 0 or used.has(player_id):
+			return &"preallocate_failed"
+		var orig_index: int = source_indices[member_index]
+		if not seat_by_index.has(orig_index) or planned_orig.has(orig_index):
+			return &"preallocate_failed"
+		used[player_id] = true
+		planned_orig[orig_index] = true
+	for raw_seat2: Variant in state.seats:
+		if raw_seat2 != null:
+			raw_seat2.player_id = 0
+	for member_index2: int in range(members.size()):
+		var member2: Variant = members[member_index2]
+		var player_id2: int = 2 + member_index2
+		member2.player_id = player_id2
+		seat_by_index[source_indices[member_index2]].player_id = player_id2
+	return &""
+
 ## 按权威参战席顺序建 Player：跳过补位，peer 由当前控制者 user_id 解析
 ## @atomic
+## 记录参战名册：把当前玩家及其 team_id 快照到 game_state（供结算获胜阵营全员含阵亡）
+## @side_effect
+static func record_participant_team_ids(game_state: GameState) -> void:
+	game_state.participant_team_ids.clear()
+	for player: Player in game_state.player_manager.players:
+		game_state.participant_team_ids[player.get_id()] = int(player.team_id)
 static func _do_init_from_members(game_state: GameState, members: Array) -> void:
 	var added: int = 0
 	for raw_member: Variant in members:
@@ -94,8 +142,16 @@ static func _do_init_from_members(game_state: GameState, members: Array) -> void
 			peer_id = GlobalTransport.network_manager.get_peer_id_by_user(controller_user_id)
 			if peer_id <= 0:
 				peer_id = -1
+		var member_player_id: int = int(raw_member.player_id)
+		if member_player_id > 0:
+			var created: Player = game_state.player_manager.add_player_with_id(peer_id, member_player_id, int(raw_member.team_id))
+			if created == null:
+				continue
+			added += 1
+			continue
 		game_state.player_manager.add_player(peer_id, int(raw_member.team_id))
 		added += 1
 	if added == 0:
 		game_state.player_manager.ensure_min_players(2)
+	record_participant_team_ids(game_state)
 	RuleTrans.send_player_delta_updates(game_state.player_manager.get_seated_players())

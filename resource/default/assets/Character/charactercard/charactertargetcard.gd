@@ -17,6 +17,12 @@ const LayerParallaxRuntime = preload("res://core/Class/Face/Utils/LayerParallaxR
 @onready var area_defence: AreaFace = $AreaFaceDenfence
 ## 手牌表现节点
 @onready var area_hand: AreaFace = $AreaFaceHand
+## 玩家昵称标签（UserPack 权威昵称）
+@onready var name_label: Label = get_node_or_null(^"NameLabel") as Label
+## 阵营徽标标签（team_id > 0 显示队号）
+@onready var team_label: Label = get_node_or_null(^"TeamLabel") as Label
+## 在线状态标签（离线下显示离线）
+@onready var status_label: Label = get_node_or_null(^"StatusLabel") as Label
 ## 选中态补间槽位（同一时刻只保留一条）
 var selection_tween: Tween = null
 ## 战意升级脉冲一次性补间槽位（同一时刻只保留一条）
@@ -233,6 +239,12 @@ func reset() -> void:
 	_last_level_up_level = -1
 	_cached_player_id = 0
 	_cached_properties.clear()
+	if name_label != null:
+		name_label.text = ""
+	if team_label != null:
+		team_label.text = ""
+	if status_label != null:
+		status_label.text = ""
 
 #==tween==
 ## 选中态：按目标态装配并提交补间（单槽位提交）。
@@ -344,6 +356,36 @@ func _send_damage_event(hp_change: int, mp_change: int) -> void:
 func _refresh_ui() -> void:
 	if not item:
 		return
+	_refresh_identity_labels()
+## 刷新玩家卡身份标识：UserPack 权威昵称、PlayerPack 队标与在线态
+## @side_effect
+func _refresh_identity_labels() -> void:
+	if item == null or item.data == null or not (item.data is PlayerPack):
+		return
+	var player_pack: PlayerPack = item.data as PlayerPack
+	if name_label != null:
+		name_label.text = _resolve_player_name(player_pack)
+	if team_label != null:
+		var team_id: int = int(player_pack.team_id)
+		team_label.text = "队%d" % team_id if team_id > 0 else ""
+	if status_label != null:
+		status_label.text = "" if _is_player_online(player_pack.get_id()) else "离线"
+## 经会话层读取对局玩家 id 的 UserPack 权威昵称（无会话层时回落默认名）
+## @pure
+func _resolve_player_name(player_pack: PlayerPack) -> String:
+	var session: Node = GlobalTransport.room_endpoint
+	if session != null and session.has_method(&"get_user_name_by_player_id"):
+		var resolved: String = String(session.get_user_name_by_player_id(player_pack.get_id()))
+		if not resolved.is_empty():
+			return resolved
+	return "玩家%d" % player_pack.get_id()
+## 经会话层读取对局玩家 id 的在线态（无会话层时按在线）
+## @pure
+func _is_player_online(player_id: int) -> bool:
+	var session: Node = GlobalTransport.room_endpoint
+	if session != null and session.has_method(&"is_user_online_by_player_id"):
+		return bool(session.is_user_online_by_player_id(player_id))
+	return true
 ## 按目标选中态构造位姿记录。
 ## @internal
 func _build_selection_pose(selected: bool) -> SelectionPose:

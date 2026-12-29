@@ -179,7 +179,7 @@ func _disconnect_item_from_area(item:RenderItem) -> void:
 ## 离开场景树：清理 Face 缓存
 func _exit_tree() -> void:
 	if render_context:
-		render_context.unregister_render_area(get_area_name())
+		render_context.unregister_render_area(get_area_name(), player_id)
 	clear_face_cache()
 
 #==static==

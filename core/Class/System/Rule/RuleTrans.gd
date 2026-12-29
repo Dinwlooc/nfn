@@ -185,6 +185,10 @@ static func send_player_delta_updates(
 		return
 	var delta_packs: Array[ItemPack] = []
 	for player: Player in players:
+		if player == null:
+			continue
+		if player.is_dead and event_type != RenderRequest.ItemSet.EventType.DEATH:
+			continue
 		var pack: PlayerPack = player.get_pack()
 		if pack:
 			delta_packs.append(pack)

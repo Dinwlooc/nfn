@@ -191,6 +191,8 @@ static func do_apply(context: Context, _game_state: GameState) -> void:
 ## 静态辅助：把生命侧增减量写入玩家（治疗受上限约束，除非 ignore_cap）
 ## @atomic
 static func _apply_health_change(player: Player, delta: int, ignore_cap: bool) -> void:
+	if player == null or player.is_dead:
+		return
 	var new_value: int = player.HP - delta
 	if delta <= 0 and not ignore_cap:
 		new_value = min(new_value, player.get_attribute(&"HP_max"))
@@ -199,6 +201,8 @@ static func _apply_health_change(player: Player, delta: int, ignore_cap: bool) -
 ## 静态辅助：把法力侧增减量写入玩家（伤害下限 0，治疗受上限约束）
 ## @atomic
 static func _apply_mental_change(player: Player, delta: int, ignore_cap: bool) -> void:
+	if player == null or player.is_dead:
+		return
 	var new_value: int = player.MP - delta
 	if delta > 0:
 		new_value = max(0, new_value)

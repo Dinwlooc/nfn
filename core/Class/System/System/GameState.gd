@@ -29,6 +29,8 @@ var match_id: int = 0
 var _match_id_initialized: bool = false
 ## 当前对局终局结果（null 表示未进入 SETTLING）
 var match_result: MatchResult = null
+## 本局参战玩家 id → 初始 team_id 名册（含阵亡，用于结算获胜阵营全员）
+var participant_team_ids: Dictionary[int, int] = {}
 ## 当前对局是否处于终局结算态
 ## @pure
 func is_settling() -> bool:
