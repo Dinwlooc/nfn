@@ -26,6 +26,8 @@ var responsive_player_ids: PackedInt32Array = PackedInt32Array()
 var is_settling: bool = false
 ## 快照恢复的终局胜方 team_id 列表
 var winner_team_ids: PackedInt32Array = PackedInt32Array()
+## 快照恢复的终局胜方玩家 id 列表
+var winner_player_ids: PackedInt32Array = PackedInt32Array()
 ## 快照恢复的终局平局标记
 var is_draw: bool = false
 ## 快照恢复的主阶段索引
@@ -150,10 +152,11 @@ func _merge_pack(cached: StagePack, update_pack: StagePack) -> StagePack:
 
 ## 快照静默应用时写入响应权、终局结果与主阶段元数据（不触发动画信号）
 ## @side_effect
-func apply_snapshot_meta(responsive_ids: PackedInt32Array, settling: bool, winner_ids: PackedInt32Array, draw: bool, stage_index: int, stage_name: StringName, active_player_id: int) -> void:
+func apply_snapshot_meta(responsive_ids: PackedInt32Array, settling: bool, winner_ids: PackedInt32Array, winner_player_ids_value: PackedInt32Array, draw: bool, stage_index: int, stage_name: StringName, active_player_id: int) -> void:
 	responsive_player_ids = responsive_ids.duplicate()
 	is_settling = settling
 	winner_team_ids = winner_ids.duplicate()
+	winner_player_ids = winner_player_ids_value.duplicate()
 	is_draw = draw
 	main_stage_index = stage_index
 	main_stage_name = stage_name
@@ -173,6 +176,10 @@ func is_match_settling() -> bool:
 ## @pure
 func get_winner_team_ids() -> PackedInt32Array:
 	return winner_team_ids
+## 取终局胜方玩家 id 列表
+## @pure
+func get_winner_player_ids() -> PackedInt32Array:
+	return winner_player_ids
 
 ## 终局是否平局
 ## @pure

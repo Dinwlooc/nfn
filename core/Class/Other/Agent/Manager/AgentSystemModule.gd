@@ -18,6 +18,8 @@ var _retry_counts: Dictionary[int, int] = {}
 var _decision_serial: Dictionary[int, int] = {}
 ## 是否已初始化过（用于区分未接线单测与卸管后的取消拦截）
 var _has_been_initialized: bool = false
+## 玩家当前是否持有响应权（由 AgentTrigger 绑定 OperationHandler；未绑定时不复查）
+var is_player_responsive: Callable
 
 #=== Signals ===
 ## 操作请求信号（期望监听者处理）
@@ -54,6 +56,28 @@ func clear() -> void:
 ## @emitter
 func emit_operation_requested(request: OperationRequest) -> void:
 	operation_requested.emit(request)
+## 运行时动态挂载代理：玩家存在、未阵亡且尚无代理时创建并返回 true
+## @side_effect
+func attach_agent(player_id: int) -> bool:
+	if _game_state == null:
+		return false
+	var player: Player = _game_state.player_manager.get_player_by_id(player_id)
+	if player == null or player.is_dead:
+		return false
+	if _agents.has(player_id):
+		return false
+	_agents[player_id] = AutoAgent.new()
+	return true
+## 运行时动态卸载代理并作废在途决策
+## @side_effect
+func detach_agent(player_id: int) -> void:
+	if not _agents.erase(player_id):
+		return
+	invalidate_player_decisions(player_id)
+## 指定玩家当前是否挂载代理
+## @pure
+func has_agent(player_id: int) -> bool:
+	return _agents.has(player_id)
 
 #=== Private Methods ===
 ## 玩家添加回调（仅当为 AI 玩家时创建 Agent）
@@ -75,6 +99,9 @@ func _ensure_agent(player: Player) -> void:
 ## @signal_listener
 func _on_request_cancelled(request: OperationRequest) -> void:
 	var player_id: int = request.source_player_id
+	if request.suppress_retry:
+		_retry_counts.erase(player_id)
+		return
 	if request.get_operation_name() == &"abandon_response":
 		_retry_counts.erase(player_id)
 		return
@@ -104,6 +131,8 @@ func _try_send_npc_request(player_id: int) -> void:
 	var start_serial: int = _decision_serial.get(player_id, 0)
 	await _play_interaction_pause()
 	if not _agents.has(player_id) or _decision_serial.get(player_id, 0) != start_serial:
+		return
+	if is_player_responsive.is_valid() and not bool(is_player_responsive.call(player_id)):
 		return
 	_retry_counts.erase(player_id)
 	_request_decision_async(player_id)

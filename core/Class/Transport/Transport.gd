@@ -52,6 +52,7 @@ func send_render_request(peer_id: int, request: RenderRequest) -> void:
 		_host.rpc_id(0, &"receive_render_request", data)
 		return
 	_host.rpc_id(peer_id, &"receive_render_request", data)
+## 处理收到的渲染请求：反序列化后交由渲染层消费。
 func handle_render_request(serialized_request: PackedByteArray, sender_peer_id: int = 0) -> void:
 	var request: RenderRequest = RenderRequestSerializer.deserialize(serialized_request)
 	if not request:

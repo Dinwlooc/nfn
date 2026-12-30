@@ -16,6 +16,8 @@ var control_epoch: int = 0
 var source_player_id:int
 ## 当前状态
 var state:State = State.PROCESS
+## 控制权切换取消在途请求时抑制 Agent 自动重试（不参与序列化）
+var suppress_retry: bool = false
 ## 请求被取消，携带请求自身
 ## @emitter
 signal cancelled(request: OperationRequest)

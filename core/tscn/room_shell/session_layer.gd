@@ -24,6 +24,8 @@ const UserPackScript: Script = preload("res://core/Class/Shared/RoomRules/UserPa
 const MatchResultDataScript: Script = preload("res://core/Class/Shared/RoomRules/MatchResultData.gd")
 ## 重建期增量缓冲上限（超出判 gap 并中止重建）
 const REBUILD_BUFFER_LIMIT: int = 256
+## 服务端托管通知类型：原主客户端据此启用本地 AI 并自动取消服务端托管
+const NOTICE_KIND_AGENT_HOSTING_STARTED: StringName = &"agent_hosting_started"
 
 ## 房间就绪（CREATE 建服成功或 JOIN 握手成功）
 ## @emitter
@@ -49,15 +51,36 @@ signal snapshot_requested(user_id: int)
 ## 对局中重连/中途加入后请求房主按 user_id 重绑玩家 peer 与操作校验映射
 ## @emitter
 signal player_rebind_requested(user_id: int, peer_id: int)
+## 活跃对局中在座成员的连接断开（由房主侧决定是否转服务器 Agent 托管）
+## @emitter
+signal active_match_seat_disconnected(user_id: int, seat_index: int)
+## 活跃对局中在座成员连接恢复（由房主侧判定是否存活且在座后执行重连自动收回）
+## @emitter
+signal active_match_seat_reconnected(user_id: int, seat_index: int)
 ## 原子控制权切换完成校验后通知房主系统层切换纪元、映射与响应权
 ## @emitter
 signal control_switch_requested(owner_user_id: int, new_peer_id: int)
+## 服务端 Agent 托管切换通知房主在弱耦合挂载空间处理代理（不改写玩家 peer 与 user 映射）
+## @emitter
+signal agent_hosting_switch_requested(owner_user_id: int)
 ## 用户级属性包变化（昵称或在线态更新）
 ## @emitter
 signal user_pack_changed(pack: TransPack)
 ## 收到终局结果（房主本地判定或服务器广播）
 ## @emitter
 signal match_result_received(result: MatchResult)
+## 本端用户的观察视角 player_id 发生变化（控制权切换导致私有↔公开视角平移）
+## @emitter
+signal viewer_player_changed(previous_player_id: int, new_player_id: int)
+## 静默重建期结束（快照已应用、缓冲已重放）
+## @emitter
+signal rebuild_finished()
+## 本端收到服务端 AI 托管通知（原主客户端本地响应入口）
+## @emitter
+signal agent_hosting_notified()
+## 服务端已向在线远端原主派发 AI 托管通知（携带真实序列化载荷，供夹具与观测）
+## @emitter
+signal agent_hosting_notice_sent(user_id: int, payload: PackedByteArray)
 
 ## 当前进入模式
 var _mode: LaunchContext.Mode = LaunchContext.Mode.CREATE
@@ -83,7 +106,7 @@ var _last_state_revision: int = -1
 var _applied_match_id: int = 0
 ## 最近一次结束的对局 id（拒绝重复结束包与迟到旧局开局包的水位）
 var last_ended_match_id: int = 0
-## 服务端当前对局开局数据（对局开始至回房/关闭期间有效；null 表示无进行中对局）
+## 当前对局开局数据（房主在开局时写入、客户端在应用开局时写入；对局开始至回房/关闭期间有效，null 表示无进行中对局）
 var _active_start_data: Variant = null
 ## 服务端维护的 peer_id → user_id（断线时反查成员）
 var _peer_user_ids: Dictionary[int, int] = {}
@@ -93,6 +116,14 @@ var _user_packs: Dictionary[int, TransPack] = {}
 var settle_display_seconds: float = 1.5
 ## 重建 MatchSlot 回调：由房间外壳提供，返回新建后的 RenderControl
 var rebuild_slot_callback: Callable
+## 仅重建渲染根 Control 回调：由房间外壳提供，保留 System/Timer/AgentManager 挂载
+var rebuild_render_root_callback: Callable
+## 收回资格校验回调：入参 player_id，返回是否存活且在座（由房间外壳注入；未注入或返回假时收回被拒）
+var reclaim_eligibility_callback: Callable
+## 本端用户最近一次观察视角 player_id（-1 表示尚未同步）
+var _self_viewer_player_id: int = -1
+## 是否处于控制权切换引发的渲染根重建（快照到达时不再重建 MatchSlot）
+var _pending_control_view_switch: bool = false
 ## 是否处于静默重建期（期间渲染包进入缓冲而不转发）
 var _match_rebuild_active: bool = false
 ## 快照重发请求计数（重建失败或缓冲溢出时递增；供夹具与排查观测）
@@ -202,6 +233,8 @@ func start_from_launch_context() -> void:
 	_active_start_data = null
 	_peer_user_ids.clear()
 	_user_packs.clear()
+	_self_viewer_player_id = -1
+	_pending_control_view_switch = false
 	var context: LaunchContext = GlobalRegistry.get_launch_context()
 	_mode = context.mode
 	var manager: NetworkManager = GlobalTransport.network_manager
@@ -268,6 +301,12 @@ static func describe_request_error(code: StringName) -> String:
 			return "没有空余席位（no_free_seat）"
 		&"not_seated":
 			return "当前未入座（not_seated）"
+		&"not_hosted":
+			return "本人席位未处于服务器 Agent 托管（not_hosted）"
+		&"controller_offline":
+			return "目标控制者不在线（controller_offline）"
+		&"duplicate_controller":
+			return "该用户已控制其他席位（duplicate_controller）"
 		&"not_spectator":
 			return "当前不在观战席（not_spectator）"
 		&"cannot_remove_host":
@@ -316,13 +355,77 @@ func switch_seat_controller(seat_index: int, controller_user_id: int, controller
 	if error_code != &"":
 		return error_code
 	var owner_user_id: int = 0
+	var seat_player_id: int = 0
 	for seat: Variant in room_state.seats:
 		if int(seat.seat_index) == seat_index:
 			owner_user_id = int(seat.owner_user_id)
-	control_switch_requested.emit(owner_user_id, new_peer_id)
+			seat_player_id = int(seat.player_id)
+	if controller_kind == RoomSeatDataScript.ControllerKind.SERVER_AGENT:
+		agent_hosting_switch_requested.emit(owner_user_id)
+	if controller_kind != RoomSeatDataScript.ControllerKind.SERVER_AGENT:
+		control_switch_requested.emit(owner_user_id, new_peer_id)
 	_broadcast_state()
+	if controller_kind == RoomSeatDataScript.ControllerKind.SERVER_AGENT:
+		_try_notify_agent_hosting(owner_user_id, seat_player_id)
 	return &""
+## 向仍在线的远端原主派发客户端 AI 托管通知（仅活跃对局、远端原主席且已绑定玩家、目标在线时构建并派发）
+## @side_effect
+func _try_notify_agent_hosting(owner_user_id: int, player_id: int) -> void:
+	if not is_match_active() or room_state == null:
+		return
+	if owner_user_id <= 0 or owner_user_id == int(room_state.host_user_id) or player_id <= 0:
+		return
+	var peer_id: int = GlobalTransport.network_manager.get_peer_id_by_user(owner_user_id)
+	if peer_id <= 0:
+		return
+	var notice: Variant = RoomNoticeDataScript.new()
+	notice.kind = NOTICE_KIND_AGENT_HOSTING_STARTED
+	notice.user_id = self_user_id
+	notice.target_user_id = owner_user_id
+	notice.error_code = &""
+	notice.text = ""
+	var payload: PackedByteArray = RoomProtocolSerializerScript.serialize(notice)
+	if GlobalTransport.multiplayer != null and GlobalTransport.multiplayer.get_peers().has(peer_id):
+		GlobalTransport.rpc_id(peer_id, &"receive_room_notice", payload)
+	agent_hosting_notice_sent.emit(owner_user_id, payload)
+## 按对局玩家 id 将其所在席位转服务器 Agent 托管；席位已是托管席时返回 already_hosted
+## @side_effect
+func host_seat_by_player_id(player_id: int) -> StringName:
+	if _closing or _mode != LaunchContext.Mode.CREATE or room_state == null:
+		return &"not_room_ready"
+	for raw_seat: Variant in room_state.seats:
+		if raw_seat == null or int(raw_seat.player_id) != player_id:
+			continue
+		if int(raw_seat.controller_kind) == RoomSeatDataScript.ControllerKind.SERVER_AGENT and int(raw_seat.controller_user_id) == 0:
+			return &"already_hosted"
+		return switch_seat_controller(int(raw_seat.seat_index), 0, RoomSeatDataScript.ControllerKind.SERVER_AGENT)
+	return &"seat_not_found"
 
+## 查找指定用户在活跃对局中本人所有且处于服务器 Agent 托管的席位索引；未命中返回 -1
+## @pure
+func _find_hosted_seat_index(user_id: int) -> int:
+	if room_state == null or user_id <= 0:
+		return -1
+	for raw_seat: Variant in room_state.seats:
+		if raw_seat == null:
+			continue
+		if (
+			int(raw_seat.owner_user_id) == user_id
+			and int(raw_seat.controller_kind) == RoomSeatDataScript.ControllerKind.SERVER_AGENT
+			and int(raw_seat.player_id) > 0
+		):
+			return int(raw_seat.seat_index)
+	return -1
+## 判定指定席位是否已由原主本人控制（确认重连自动收回是否已落地）
+## @pure
+func _is_seat_controlled_by_owner(seat_index: int, user_id: int) -> bool:
+	if room_state == null:
+		return false
+	for raw_seat: Variant in room_state.seats:
+		if raw_seat == null or int(raw_seat.seat_index) != seat_index:
+			continue
+		return int(raw_seat.controller_kind) == RoomSeatDataScript.ControllerKind.OWNER_HUMAN and int(raw_seat.controller_user_id) == user_id
+	return false
 ## 提交房间操作请求：房主本地处理，客户端发往服务器
 ## @side_effect
 func submit_request(request: Variant) -> StringName:
@@ -371,7 +474,11 @@ func resolve_viewer_player_id(user_id: int) -> int:
 	for raw_seat: Variant in room_state.seats:
 		if raw_seat == null:
 			continue
-		if int(raw_seat.player_id) > 0 and int(raw_seat.controller_user_id) == user_id:
+		if int(raw_seat.player_id) <= 0:
+			continue
+		if int(raw_seat.controller_user_id) == user_id:
+			return int(raw_seat.player_id)
+		if int(raw_seat.owner_user_id) == user_id and int(raw_seat.controller_kind) == RoomSeatDataScript.ControllerKind.SERVER_AGENT:
 			return int(raw_seat.player_id)
 	return GlobalConstants.PUBLIC_PLAYER_ID
 ## 请求房主添加 AI 席
@@ -419,6 +526,12 @@ func request_spectate() -> StringName:
 func request_take_seat() -> StringName:
 	var request: Variant = RoomRequestDataScript.new()
 	request.action = RoomRequestDataScript.TAKE_SEAT
+	return submit_request(request)
+## 请求以房间观战者身份接管无主服务器 Agent 席（按目标 player_id 寻址）
+func request_take_over_ai_seat(target_player_id: int) -> StringName:
+	var request: Variant = RoomRequestDataScript.new()
+	request.action = RoomRequestDataScript.TAKE_OVER_AI_SEAT
+	request.value_int = target_player_id
 	return submit_request(request)
 ## 请求房主提前结束当前对局并回房（仅 CREATE 房主局中可调用，重复调用返回 not_in_match）
 func request_end_match() -> StringName:
@@ -471,6 +584,11 @@ func request_match_snapshot() -> StringName:
 	request.action = RoomRequestDataScript.REQUEST_SNAPSHOT
 	request.value_int = match_id
 	return submit_request(request)
+## 经房间轻量化信息通道请求收回本人席位的服务器 Agent 托管
+func request_reclaim_control() -> StringName:
+	var request: Variant = RoomRequestDataScript.new()
+	request.action = RoomRequestDataScript.RECLAIM_CONTROL
+	return submit_request(request)
 ## 开始静默重建期：清空缓冲与快照记录，期间渲染包不转发
 ## @side_effect
 func begin_match_rebuild() -> void:
@@ -486,6 +604,20 @@ func rebuild_match_slot() -> RenderControl:
 	if not rebuild_slot_callback.is_valid():
 		return null
 	return rebuild_slot_callback.call() as RenderControl
+## 准备控制权切换视角重建：进入静默缓冲期并仅重建渲染根 Control（返回新 RenderControl；未注册回调返回 null）
+## @nullable_pure
+func prepare_control_view_switch() -> RenderControl:
+	if not rebuild_render_root_callback.is_valid():
+		return null
+	begin_match_rebuild()
+	_pending_control_view_switch = true
+	return rebuild_render_root_callback.call() as RenderControl
+## 房主本地应用控制权切换快照到当前 RenderControl
+## @side_effect
+func apply_control_snapshot(snapshot: Variant) -> bool:
+	if not _is_snapshot_current(snapshot):
+		return false
+	return _apply_decoded_snapshot(snapshot)
 ## 应用全量快照字节：解码校验后静默写入新 RenderControl；失败不半应用
 ## @side_effect
 func apply_match_snapshot(payload: PackedByteArray) -> bool:
@@ -528,7 +660,10 @@ func finish_match_rebuild() -> int:
 			continue
 		render_control.play_delta_silent(request)
 		applied_count += 1
+	if applied_count > 0:
+		render_control.render_context.refresh_after_snapshot_apply()
 	_clear_match_rebuild_state()
+	rebuild_finished.emit()
 	return applied_count
 ## 服务器处理远端房间请求（由 GlobalTransport RPC 调用）
 ## @side_effect
@@ -559,6 +694,7 @@ func handle_room_state(data: PackedByteArray) -> void:
 	_last_state_revision = revision
 	_prune_user_packs(state)
 	room_state_changed.emit(room_state)
+	_sync_viewer_player_id()
 ## 收到房间通知（错误/踢出）
 ## @side_effect
 func handle_room_notice(data: PackedByteArray) -> void:
@@ -647,10 +783,17 @@ func _on_session_established(user_id: int, is_local: bool) -> void:
 		user_name = manager.users[user_id].name
 	var active_match: bool = _active_start_data != null and match_id > 0
 	RoomRulesScript.join_user(room_state, user_id, user_name, active_match)
+	var state_broadcasted: bool = false
 	if active_match:
-		player_rebind_requested.emit(user_id, manager.get_peer_id_by_user(user_id))
+		var hosted_seat_index: int = _find_hosted_seat_index(user_id)
+		if hosted_seat_index >= 0:
+			active_match_seat_reconnected.emit(user_id, hosted_seat_index)
+			state_broadcasted = _is_seat_controlled_by_owner(hosted_seat_index, user_id)
+		if hosted_seat_index < 0:
+			player_rebind_requested.emit(user_id, manager.get_peer_id_by_user(user_id))
 		call_deferred(&"_send_match_start_to_user", user_id)
-	_broadcast_state()
+	if not state_broadcasted:
+		_broadcast_state()
 	var existing_pack: Variant = _user_packs.get(user_id, null)
 	var authoritative_name: String = user_name
 	if existing_pack != null and not String(existing_pack.user_name).is_empty():
@@ -690,7 +833,8 @@ func _on_peer_disconnected(peer_id: int) -> void:
 		return
 	if user_id == int(room_state.host_user_id):
 		return
-	if _active_start_data == null or RoomRulesScript.find_seat(room_state, user_id) < 0:
+	var seat_index: int = RoomRulesScript.find_seat(room_state, user_id)
+	if _active_start_data == null or seat_index < 0:
 		var error_code: StringName = RoomRulesScript.remove_user(room_state, user_id)
 		if error_code != &"":
 			return
@@ -698,6 +842,7 @@ func _on_peer_disconnected(peer_id: int) -> void:
 		_broadcast_state()
 		return
 	player_rebind_requested.emit(user_id, -1)
+	active_match_seat_disconnected.emit(user_id, seat_index)
 	if _user_packs.has(user_id):
 		var offline_pack: Variant = _register_user_pack(user_id, "", false)
 		_broadcast_user_pack(offline_pack)
@@ -727,6 +872,16 @@ func _process_request(sender_user_id: int, request: Variant) -> StringName:
 		return &""
 	if request.action == RoomRequestDataScript.START_MATCH:
 		return _process_start_match(sender_user_id, request)
+	if request.action == RoomRequestDataScript.RECLAIM_CONTROL:
+		var reclaim_error: StringName = _process_reclaim_control(sender_user_id)
+		if reclaim_error != &"":
+			_send_notice(sender_user_id, &"request_result", reclaim_error, "")
+		return reclaim_error
+	if request.action == RoomRequestDataScript.TAKE_OVER_AI_SEAT:
+		var takeover_error: StringName = _process_take_over_ai_seat(sender_user_id, int(request.value_int))
+		if takeover_error != &"":
+			_send_notice(sender_user_id, &"request_result", takeover_error, "")
+		return takeover_error
 	var error_code: StringName = _apply_action(sender_user_id, request)
 	if error_code != &"":
 		_send_notice(sender_user_id, &"request_result", error_code, "")
@@ -772,6 +927,71 @@ func _apply_action(sender_user_id: int, request: Variant) -> StringName:
 			return RoomRulesScript.take_seat(room_state, sender_user_id)
 		_:
 			return &"unknown_action"
+## 处理观战者接管无主 AI 席请求：先只读校验观战身份/目标 AI 席/存活在座，再校验在线 peer，最后原子改写并切换控制权
+## @side_effect
+func _process_take_over_ai_seat(sender_user_id: int, target_player_id: int) -> StringName:
+	if not is_match_active() or room_state == null:
+		return &"not_in_match"
+	if _mode != LaunchContext.Mode.CREATE:
+		return &"not_host"
+	var precheck_error: StringName = RoomRulesScript.validate_take_over_ai_seat(room_state, sender_user_id, target_player_id)
+	if precheck_error != &"":
+		return precheck_error
+	if not reclaim_eligibility_callback.is_valid():
+		return &"not_seated"
+	if not bool(reclaim_eligibility_callback.call(target_player_id)):
+		return &"not_seated"
+	var new_peer_id: int = GlobalTransport.network_manager.get_peer_id_by_user(sender_user_id)
+	if new_peer_id <= 0:
+		return &"controller_offline"
+	var takeover_error: StringName = RoomRulesScript.take_over_ai_seat(room_state, sender_user_id, target_player_id)
+	if takeover_error != &"":
+		return takeover_error
+	control_switch_requested.emit(sender_user_id, new_peer_id)
+	_broadcast_state()
+	return &""
+## 处理收回本人席位托管请求：仅活跃对局中席位归属者且席位处于服务器 Agent 托管时可收回为原主本人
+## @side_effect
+func _process_reclaim_control(sender_user_id: int) -> StringName:
+	if _active_start_data == null or match_id <= 0:
+		return &"not_in_match"
+	if room_state == null:
+		return &"not_room_ready"
+	for raw_seat: Variant in room_state.seats:
+		if raw_seat == null or int(raw_seat.owner_user_id) != sender_user_id:
+			continue
+		if int(raw_seat.controller_kind) != RoomSeatDataScript.ControllerKind.SERVER_AGENT:
+			return &"not_hosted"
+		if int(raw_seat.player_id) <= 0:
+			return &"not_seated"
+		if not reclaim_eligibility_callback.is_valid():
+			return &"not_seated"
+		if not bool(reclaim_eligibility_callback.call(int(raw_seat.player_id))):
+			return &"not_seated"
+		return switch_seat_controller(int(raw_seat.seat_index), sender_user_id, RoomSeatDataScript.ControllerKind.OWNER_HUMAN)
+	return &"not_seated"
+## 同步本端观察视角 player_id：发生变化时发射 viewer_player_changed（首次仅记录基线）
+## @side_effect
+func _sync_viewer_player_id() -> void:
+	if room_state == null or self_user_id <= 0:
+		return
+	var viewer: int = resolve_viewer_player_id(self_user_id)
+	var has_player_binding: bool = false
+	for raw_seat: Variant in room_state.seats:
+		if raw_seat != null and int(raw_seat.player_id) > 0:
+			has_player_binding = true
+			break
+	if not has_player_binding:
+		_self_viewer_player_id = viewer
+		return
+	if _self_viewer_player_id < 0:
+		_self_viewer_player_id = viewer
+		return
+	if viewer == _self_viewer_player_id:
+		return
+	var previous_viewer: int = _self_viewer_player_id
+	_self_viewer_player_id = viewer
+	viewer_player_changed.emit(previous_viewer, viewer)
 ## 处理正式开局请求：校验、补足首发 AI、排座、广播并本地应用
 ## @side_effect
 func _process_start_match(sender_user_id: int, request: Variant) -> StringName:
@@ -812,6 +1032,7 @@ func _apply_match_start(start_data: Variant) -> void:
 		return
 	_applied_match_id = start_id
 	match_id = start_id
+	_active_start_data = start_data
 	_clear_match_rebuild_state()
 	GlobalTransport.transport.apply_remote_match_start(start_id)
 	match_started.emit(start_data)
@@ -854,11 +1075,19 @@ func _apply_snapshot_request(snapshot_request: RenderRequest.SnapshotApply) -> v
 	var snapshot: Variant = SnapshotSerializerScript.deserialize(snapshot_request.payload)
 	if not _is_snapshot_current(snapshot):
 		return
-	begin_match_rebuild()
-	if rebuild_match_slot() == null:
-		abort_match_rebuild()
-		_request_snapshot_resend()
-		return
+	var control_view_switch: bool = _pending_control_view_switch
+	if control_view_switch:
+		_pending_control_view_switch = false
+		if _resolve_render_control() == null:
+			abort_match_rebuild()
+			_request_snapshot_resend()
+			return
+	if not control_view_switch:
+		begin_match_rebuild()
+		if rebuild_match_slot() == null:
+			abort_match_rebuild()
+			_request_snapshot_resend()
+			return
 	if not _apply_decoded_snapshot(snapshot):
 		abort_match_rebuild()
 		_request_snapshot_resend()
@@ -890,6 +1119,7 @@ func _resolve_render_control() -> RenderControl:
 ## @side_effect
 func _clear_match_rebuild_state() -> void:
 	_match_rebuild_active = false
+	_pending_control_view_switch = false
 	_rebuild_snapshot = null
 	_rebuild_buffer.clear()
 	_rebuild_buffer_seqs.clear()
@@ -957,6 +1187,7 @@ func _broadcast_state() -> void:
 	var data: PackedByteArray = RoomProtocolSerializerScript.serialize(room_state)
 	GlobalTransport.rpc_id(0, &"receive_room_state", data)
 	room_state_changed.emit(room_state)
+	_sync_viewer_player_id()
 ## 向指定用户发送通知（本端直接派发，远端经 RPC）
 ## @side_effect
 func _send_notice(target_user_id: int, kind: StringName, error_code: StringName, text: String) -> void:
@@ -979,6 +1210,9 @@ func _send_notice(target_user_id: int, kind: StringName, error_code: StringName,
 func _deliver_notice(notice: Variant) -> void:
 	var target_id: int = int(notice.target_user_id)
 	if target_id != 0 and target_id != self_user_id:
+		return
+	if notice.kind == NOTICE_KIND_AGENT_HOSTING_STARTED:
+		agent_hosting_notified.emit()
 		return
 	last_notice_code = notice.error_code
 	last_notice_text = notice.text if not notice.text.is_empty() else describe_request_error(notice.error_code)

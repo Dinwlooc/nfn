@@ -47,6 +47,12 @@ signal c_discard_cards(card_index: int)
 signal c_abandon_response()
 ## 传唤：重载资源包（预留，当前无监听者）
 signal c_reload()
+## 传唤：请求收回被服务器 Agent 托管的本人席位控制权
+## @requester
+signal c_reclaim()
+## 传唤：强制请求服务端发送全量快照并启动渲染层全量重建
+## @requester
+signal c_snapshot()
 
 ## 接入控制台面板并注册帮助指令
 func _ready() -> void:

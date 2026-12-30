@@ -4,6 +4,11 @@
 extends RefCounted
 class_name AgentRenderModule
 
+#== Signals ==
+## 客户端托管开关状态变化（enabled: bool）
+## @emitter
+signal hosting_state_changed(enabled: bool)
+
 #== Constants ==
 ## 托管轮询间隔（帧）
 const TICK_FRAME_INTERVAL: int = 6
@@ -63,14 +68,17 @@ func toggle() -> void:
 ## 启停托管并重置运行态
 ## @side_effect
 func set_enabled(enabled: bool) -> void:
+	var changed: bool = _enabled != enabled
 	_enabled = enabled
 	_gate.reset()
 	_decision_pending = false
 	_attacked_in_main = false
 	if enabled:
 		GlobalConsole._print("AI托管：已开启")
-		return
-	GlobalConsole._print("AI托管：已关闭")
+	if not enabled:
+		GlobalConsole._print("AI托管：已关闭")
+	if changed:
+		hosting_state_changed.emit(enabled)
 
 ## 托管节拍入口：每 TICK_FRAME_INTERVAL 帧驱动一次（由 [AgentManager] 转发）
 ## @internal

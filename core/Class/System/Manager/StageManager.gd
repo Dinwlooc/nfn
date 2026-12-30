@@ -30,6 +30,12 @@ signal stage_entered(stage: Stage)
 ## 请求开始新一轮信号
 ## @requester
 signal request_new_round(player_id: int)
+## 阶段以恢复方式启动（自暂停恢复）
+## @emitter
+signal stage_resumed(stage: Stage)
+## 阶段计时器到达时限并已执行阶段 timeout 钩子（timeout 通常只入队结束/调度命令，emit 时命令未必已执行；外部应据阶段已有状态与入队命令判定，不得假定 timeout 已生效）
+## @emitter
+signal stage_timed_out(stage: Stage)
 
 #=== Constants & Static ===
 ## 主阶段名称列表（顺序循环）
@@ -62,6 +68,8 @@ var current_main_stage_index: int = -1
 var current_stage: Stage = null
 ## 当前主阶段名称
 var current_main_stage_name: StringName = &""
+## 阶段启动序号（每次启动阶段递增）
+var _stage_entry_serial: int = 0
 ## 当前玩家 ID
 var current_player_id: int = 0
 ## 阶段位点 → 最近一次发送该位点数据包的阶段（位点换主时改发全量包）
@@ -231,8 +239,11 @@ func end_current_stage(game_state: GameState, command_bus: CommandBus) -> void:
 ## 计时器超时回调（由外部定时器信号触发）
 ## @no_escape @signal_listener @internal
 func on_timer_timeout(game_state: GameState, command_bus: CommandBus) -> void:
-	if current_stage and not current_stage.is_ended:
-		current_stage.timeout(game_state, command_bus)
+	if not current_stage or current_stage.is_ended:
+		return
+	var timed_stage: Stage = current_stage
+	timed_stage.timeout(game_state, command_bus)
+	stage_timed_out.emit(timed_stage)
 
 #=== Private Methods ===
 ## 连接 request_reset_timer 信号
@@ -247,11 +258,16 @@ func _disconnect_request_reset_timer(stage: Stage) -> void:
 ## @no_escape @side_effect @emitter
 func _start_stage(stage: Stage, game_state: GameState, command_bus: CommandBus) -> void:
 	timer.stop()
+	_stage_entry_serial += 1
+	stage.entry_serial = _stage_entry_serial
 	if stage.time_limit > 0.0:
 		timer.start(stage.time_limit)
 	if stage.is_paused:
+		stage.entry_mode = Stage.EntryMode.RESUME
 		stage.resume(game_state, command_bus)
+		stage_resumed.emit(stage)
 		return
+	stage.entry_mode = Stage.EntryMode.ENTER
 	stage.enter(game_state, command_bus)
 	stage_entered.emit(stage)
 ## 切换到新阶段（不负责信号连接/断开，由外部栈操作管理）

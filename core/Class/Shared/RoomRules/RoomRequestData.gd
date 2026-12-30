@@ -18,6 +18,10 @@ const TAKE_SEAT: StringName = &"take_seat"
 const START_MATCH: StringName = &"start_match"
 ## 请求服务器为本人下发全量快照（静默重建通道入口）
 const REQUEST_SNAPSHOT: StringName = &"request_snapshot"
+## 请求服务器将本人席位从服务器 Agent 托管收回原主（房间轻量化信息通道）
+const RECLAIM_CONTROL: StringName = &"reclaim_control"
+## 请求以房间观战者身份接管一张无主服务器 Agent 席（value_int 承载目标 player_id）
+const TAKE_OVER_AI_SEAT: StringName = &"take_over_ai_seat"
 
 #==字段==
 ## 请求动作名

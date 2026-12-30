@@ -12,6 +12,9 @@ signal snapshot_captured(viewer_user_id: int, snapshot: Variant)
 ## 系统判定终局胜负（进入 SETTLING；由房间外壳广播并安排回房）
 ## @emitter
 signal victory_decided(result: MatchResult)
+## 请求房间层将玩家席位转服务器 Agent 托管（挂机超时；断线由房间层直接切换）
+## @emitter
+signal agent_hosting_requested(player_id: int, reason: StringName)
 
 ## 全局游戏状态，聚合所有逻辑层数据与子管理器
 var game_state := GameState.new()
@@ -107,7 +110,7 @@ func rebind_player_peer(player_id: int, new_peer_id: int) -> int:
 	operation_handler.rebind_player_peer(old_peer_id, new_peer_id, player.get_id())
 	return player.get_id()
 
-## 对指定玩家应用原子控制权切换（不触碰已入队 CommandBus 命令）
+## 对指定玩家应用原子控制权切换（不触碰已入队 CommandBus 命令）：新控制者为服务器 Agent 且玩家非阵亡时挂载代理，为人控时卸载代理
 ## @side_effect
 func apply_control_switch(player_id: int, new_peer_id: int) -> int:
 	var player: Player = game_state.player_manager.get_player_by_id(player_id)
@@ -115,12 +118,35 @@ func apply_control_switch(player_id: int, new_peer_id: int) -> int:
 		return -1
 	player.peer_id = new_peer_id
 	var new_epoch: int = operation_handler.session_gateway.bump_control_epoch(player_id)
-	if GlobalRegistry.has_singleton(GlobalRegistry.AGENT_MANAGER_TYPE):
-		var agent_manager: AgentManager = GlobalRegistry.get_singleton(GlobalRegistry.AGENT_MANAGER_TYPE) as AgentManager
-		if agent_manager != null:
-			agent_manager.system_module.invalidate_player_decisions(player_id)
+	var system_module: AgentSystemModule = _resolve_agent_system_module()
+	if system_module != null:
+		system_module.invalidate_player_decisions(player_id)
+		if new_peer_id > 0:
+			system_module.detach_agent(player_id)
+		if new_peer_id <= 0 and not player.is_dead:
+			system_module.attach_agent(player_id)
 	operation_handler.apply_control_switch(player_id, new_peer_id)
 	return new_epoch
+## 指定玩家当前是否已挂载系统层 Agent（AI 席或托管席）
+## @pure
+func has_agent_for_player(player_id: int) -> bool:
+	var system_module: AgentSystemModule = _resolve_agent_system_module()
+	if system_module == null:
+		return false
+	return system_module.has_agent(player_id)
+## 请求房间层将玩家席位转服务器 Agent 托管（由托管判定触发器调用）
+## @emitter
+func request_agent_hosting(player_id: int, reason: StringName) -> void:
+	agent_hosting_requested.emit(player_id, reason)
+## 取注册表中 AgentManager 的系统层模块；未注册返回 null
+## @nullable_pure
+func _resolve_agent_system_module() -> AgentSystemModule:
+	if not GlobalRegistry.has_singleton(GlobalRegistry.AGENT_MANAGER_TYPE):
+		return null
+	var agent_manager: AgentManager = GlobalRegistry.get_singleton(GlobalRegistry.AGENT_MANAGER_TYPE) as AgentManager
+	if agent_manager == null:
+		return null
+	return agent_manager.system_module
 
 ## 请求快照：边界立即抓取，否则排队等下一次命令批次完成
 ## @side_effect

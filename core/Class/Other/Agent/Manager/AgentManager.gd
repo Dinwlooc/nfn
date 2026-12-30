@@ -8,6 +8,8 @@ class_name AgentManager
 var system_module: AgentSystemModule = AgentSystemModule.new()
 ## 渲染层快照构建模块（原 AutoPlayManager 本体）
 var render_module: AgentRenderModule = AgentRenderModule.new()
+## 外部（房间外壳）接管 CTRL 托管切换输入（为真时本节点不消费 CTRL）
+var hosting_input_external: bool = false
 
 #== Lifecycle ==
 ## 就绪：渲染模块未初始化前不参与帧处理；禁用须先于注册——
@@ -30,6 +32,8 @@ func _process(delta: float) -> void:
 ## 转发输入：CTRL 切换托管开关（消费判定在模块内）
 ## @override
 func _unhandled_input(event: InputEvent) -> void:
+	if hosting_input_external:
+		return
 	if _is_text_input_focused():
 		return
 	if render_module.unhandled_input(event):
@@ -56,4 +60,9 @@ func initialize_system(game_state: GameState) -> void:
 func initialize_render(render_control: RenderControl) -> void:
 	if render_module.initialize(render_control):
 		set_process(true)
-		set_process_unhandled_input(true)
+	set_process_unhandled_input(true)
+
+## 设置外部（房间外壳）接管 CTRL 托管切换输入状态：为真时本节点不消费 CTRL
+## @side_effect
+func set_hosting_input_external(external: bool) -> void:
+	hosting_input_external = external

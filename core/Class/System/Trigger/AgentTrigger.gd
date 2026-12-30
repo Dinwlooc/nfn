@@ -16,6 +16,7 @@ func _on_agent_manager(instance: Node) -> void:
 	_agent_manager = instance
 	_agent_manager.initialize_system(_system.game_state)
 	var system_module: AgentSystemModule = _agent_manager.system_module
+	system_module.is_player_responsive = _system.operation_handler.is_player_responsive
 	if not system_module.operation_requested.is_connected(_system.transport.submit_local_operation_request):
 		system_module.operation_requested.connect(_system.transport.submit_local_operation_request, CONNECT_REFERENCE_COUNTED)
 	if not _system.operation_handler.permissions_updated.is_connected(system_module.on_permissions_updated):
@@ -33,4 +34,5 @@ func disconnect_all() -> void:
 		system_module.operation_requested.disconnect(_system.transport.submit_local_operation_request)
 	if _system.operation_handler.permissions_updated.is_connected(system_module.on_permissions_updated):
 		_system.operation_handler.permissions_updated.disconnect(system_module.on_permissions_updated)
+	system_module.is_player_responsive = Callable()
 	_agent_manager = null

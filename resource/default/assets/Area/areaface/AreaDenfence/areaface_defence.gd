@@ -145,8 +145,7 @@ func check_preview_condition() -> void:
 ## @override
 func render_update(render_event: RenderEvent = RenderEvent.NULL_EVENT) -> void:
 	var event_type: StringName = render_event.get_type()
-	if event_type == RenderEvent.DefaultType.CARD_ADD or event_type == RenderEvent.DefaultType.CARD_REMOVE:
-		_update_total_scale_factor()
+	_update_total_scale_factor()
 	if area:
 		target_position = UIAnimationUtils.generate_coordinates(
 			area_target_position,

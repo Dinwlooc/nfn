@@ -91,6 +91,16 @@ func get_all_player_ids() -> Array[int]:
 func get_player_areas(player_id: int = PUBLIC_PLAYER_ID) -> Dictionary[StringName, RenderArea]:
 	return area_manager.get_player_areas(player_id)
 
+## 快照静默应用后的终态刷新：解除静默并广播各区域渲染更新，使区域与卡面恢复可见布局
+## @side_effect
+func refresh_after_snapshot_apply() -> void:
+	silent_apply = false
+	for player_id: int in get_all_player_ids():
+		var areas: Dictionary = get_player_areas(player_id)
+		for raw_area: Variant in areas.values():
+			var area: RenderArea = raw_area as RenderArea
+			if area != null and is_instance_valid(area):
+				area.render_update()
 ## 创建并注册区域
 ## @delegates
 func create_render_area(area_name: StringName, player_id: int = PUBLIC_PLAYER_ID) -> RenderArea:

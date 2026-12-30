@@ -2,6 +2,9 @@
 extends RefCounted
 class_name TriggerManager
 
+## 托管判定触发器脚本（预加载常量；无头模式不依赖全局类缓存）
+const AgentHostingTriggerScript: Script = preload("res://core/Class/System/Trigger/AgentHostingTrigger.gd")
+
 #=== Variables ===
 ## 系统触发器列表
 var system_triggers: Array[SystemTrigger] = []
@@ -16,6 +19,7 @@ static var system_trigger_classes: Array[Script] = [
 	TimerTimeoutTrigger,
 	StageTrigger,
 	AgentTrigger,
+	AgentHostingTriggerScript,
 ]
 ## 游戏状态触发器类列表
 static var gamestate_trigger_classes: Array[Script] = [

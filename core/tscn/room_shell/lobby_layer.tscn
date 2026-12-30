@@ -440,6 +440,15 @@ offset_right = 488.0
 offset_bottom = 184.0
 text = "入座"
 
+[node name="ButtonReclaim" type="Button" parent="."]
+visible = false
+layout_mode = 0
+offset_left = 284.0
+offset_top = 148.0
+offset_right = 488.0
+offset_bottom = 184.0
+text = "收回控制权（Ctrl）"
+
 [node name="NicknameEdit" type="LineEdit" parent="."]
 layout_mode = 0
 offset_left = 56.0

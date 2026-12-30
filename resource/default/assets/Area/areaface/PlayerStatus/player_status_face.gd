@@ -358,7 +358,7 @@ func set_player(player: RenderItem) -> void:
 
 ## 绑定玩家的数据更新回调：重新同步并计算增减
 ## @signal_listener
-func _on_player_data_requested(player: RenderItem) -> void:
+func _on_player_data_requested(player: RenderItem, _render_event: RenderEvent = RenderEvent.NULL_EVENT) -> void:
 	if player == _current_player and player and player.data is PlayerPack:
 		_update_cached_stats(player.data)
 ## 更新统计数据，计算伤害/升级并触发事件（首次同步只同步静态读数，不发布事件）

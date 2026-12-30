@@ -6,6 +6,10 @@ class_name Stage
 ## 公共玩家 ID，用于表示非专有阶段（如主阶段）或公开临时阶段
 const PUBLIC_PLAYER_ID: int = 1
 
+#== Enums ==
+## 阶段启动进入方式：首次进入或自暂停恢复
+enum EntryMode { ENTER, RESUME }
+
 #== Signals ==
 ## 请求重置计时器，新时限通过参数传递
 ## @requester
@@ -22,6 +26,10 @@ var temporary_stage_player_id: int = 0
 var is_ended: bool = false
 ## 阶段是否暂停
 var is_paused: bool = false
+## 最近一次启动该阶段的进入方式（由阶段管理器写入，外部可读）
+var entry_mode: EntryMode = EntryMode.ENTER
+## 阶段启动序号（阶段管理器每次启动阶段递增写入，外部可据此判定进入代次）
+var entry_serial: int = 0
 ## 阶段自定义数据（一级键值非空约定：默认值等同键不存在）
 var custom_params: Dictionary[StringName, Variant] = {}
 

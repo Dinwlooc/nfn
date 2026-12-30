@@ -27,12 +27,14 @@ var _constants: Dictionary = {}  # 新增常量存储 { type: { array: [], dic: 
 var _singleton_subscriptions: Dictionary = {}
 
 #== Lifecycle ==
+## 构造：提前建立启动上下文，供场景成员初始化期读取（此时自动加载尚未就绪）
+func _init() -> void:
+	_contexts[LAUNCH_TYPE] = LaunchContext.new()
 ## 就绪时把官方常量表注册进来，使常量表不依赖系统层是否已装载
 ## （任何 CardPack 构造前必须已注册，故不放在系统层）
 ## @operation
 func _ready() -> void:
 	GlobalConstants.register_to(self)
-	_contexts[LAUNCH_TYPE] = LaunchContext.new()
 
 # 预定义类型常量
 ## 控制台单例类型键

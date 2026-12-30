@@ -4,6 +4,8 @@ extends Control
 const LobbyViewModel = preload("res://core/tscn/room_shell/lobby_view_model.gd")
 const LobbySeatView = preload("res://core/tscn/room_shell/lobby_seat_view.gd")
 const LobbySpectatorView = preload("res://core/tscn/room_shell/lobby_spectator_view.gd")
+## 状态栏托管中后缀
+const HOSTING_STATUS_SUFFIX: String = "（托管中）"
 
 #==signals==
 ## 请求离开房间
@@ -51,6 +53,9 @@ signal nickname_submitted(nickname: String)
 ## 点击缩置牌桌预览区
 ## @emitter
 signal table_clicked()
+## 请求收回被服务器 Agent 托管的本人席位
+## @emitter
+signal reclaim_requested()
 
 #==properties==
 ## 左侧大厅面板背景
@@ -93,6 +98,8 @@ signal table_clicked()
 @onready var table_hitbox: Button = $TableHitbox
 ## 牌桌热区提示文本
 @onready var hint_label: Label = $TableHitbox/HintPill/HintLabel
+## 收回托管席位按钮
+@onready var reclaim_button: Button = $ButtonReclaim
 ## 当前左侧大厅面板矩形范围
 var _panel_rect: Rect2 = Rect2(32.0, 32.0, 480.0, 836.0)
 ## 最近一次渲染的本地准备状态
@@ -103,6 +110,10 @@ var _is_syncing: bool = false
 var _match_running: bool = false
 ## 本地玩家是否为房主（对局中决定退出按钮显示“结束游戏”）
 var _self_is_host: bool = false
+## 本端用户是否处于托管中（系统层或客户端托管）
+var _self_hosted: bool = false
+## 本端托管是否可经收回入口取消（仅服务器 Agent 托管为真）
+var _self_reclaimable: bool = true
 ## 队伍数量下拉框当前选项上限（用于范围变化时重建）
 var _team_count_max: int = -1
 ## 当前列表行按用户 id 索引（供用户锚点解析）
@@ -126,12 +137,14 @@ func show_lobby(is_host: bool = true) -> void:
 		leave_button.visible = true
 		leave_button.text = "退出房间"
 	_set_extended_controls_visible(false)
+	_apply_hosting_state()
 
 ## 显示连接失败/解散错误文案（用户可见）
 ## @side_effect
 func show_error(text_value: String) -> void:
 	_ensure_nodes()
 	visible = true
+	_self_hosted = false
 	if status_label != null:
 		status_label.text = text_value
 	if start_button != null:
@@ -140,6 +153,7 @@ func show_error(text_value: String) -> void:
 		leave_button.visible = false
 	set_table_hitbox_visible(false)
 	_set_extended_controls_visible(false)
+	_apply_hosting_state()
 
 ## 按强类型视图模型渲染房间席位、观战列表与管理控件
 ## @side_effect
@@ -156,6 +170,7 @@ func render_room(view_model: LobbyViewModel) -> void:
 	_render_seats(view_model)
 	_render_spectators(view_model)
 	_is_syncing = false
+	_apply_hosting_state()
 
 ## 设置左侧大厅面板矩形范围（仅调整面板容器，不改写子控件像素坐标）
 ## @side_effect
@@ -239,6 +254,7 @@ func set_match_running(running: bool, self_is_host: bool = false) -> void:
 		if leave_button != null:
 			leave_button.visible = true
 			leave_button.text = "退出房间"
+		_apply_hosting_state()
 		return
 	if start_button != null:
 		start_button.visible = true
@@ -250,6 +266,29 @@ func set_match_running(running: bool, self_is_host: bool = false) -> void:
 	_apply_readonly_rows()
 	_hide_config_controls()
 	_apply_readonly_rows()
+	_apply_hosting_state()
+
+## 设置本端托管中状态：更新收回入口与状态栏后缀（reclaimable 为真才显示收回按钮）
+## @side_effect
+func set_hosting_state(hosted: bool, reclaimable: bool = true) -> void:
+	_ensure_nodes()
+	_self_hosted = hosted
+	_self_reclaimable = reclaimable
+	_apply_hosting_state()
+
+## 应用托管中状态：收回按钮仅在对局运行且可收回时可见，状态栏后缀幂等增删
+## @side_effect
+func _apply_hosting_state() -> void:
+	if reclaim_button != null:
+		reclaim_button.visible = _self_hosted and _self_reclaimable and _match_running
+	if status_label == null:
+		return
+	if _self_hosted:
+		if not status_label.text.contains(HOSTING_STATUS_SUFFIX):
+			status_label.text = "%s%s" % [status_label.text, HOSTING_STATUS_SUFFIX]
+		return
+	if status_label.text.contains(HOSTING_STATUS_SUFFIX):
+		status_label.text = String(status_label.text).replace(HOSTING_STATUS_SUFFIX, "")
 
 #==private_methods==
 ## 就绪：解析节点并完成交互信号接线
@@ -302,6 +341,8 @@ func _ensure_nodes() -> void:
 		table_hitbox = get_node_or_null(^"TableHitbox") as Button
 	if hint_label == null:
 		hint_label = get_node_or_null(^"TableHitbox/HintPill/HintLabel") as Label
+	if reclaim_button == null:
+		reclaim_button = get_node_or_null(^"ButtonReclaim") as Button
 
 ## 连接静态控件信号
 ## @signal_listener
@@ -332,6 +373,8 @@ func _connect_static_controls() -> void:
 		nickname_button.pressed.connect(_on_pressed_nickname)
 	if table_hitbox != null:
 		table_hitbox.pressed.connect(_on_pressed_table_hitbox)
+	if reclaim_button != null:
+		reclaim_button.pressed.connect(_on_pressed_reclaim)
 
 ## 隐藏改配交互控件（保留列表与主操作按钮）
 ## @side_effect
@@ -671,6 +714,11 @@ func _on_pressed_nickname() -> void:
 ## @signal_listener
 func _on_pressed_table_hitbox() -> void:
 	table_clicked.emit()
+
+## 按钮回调：请求收回托管席位
+## @signal_listener
+func _on_pressed_reclaim() -> void:
+	reclaim_requested.emit()
 
 ## 按钮回调：请求踢出用户
 ## @signal_listener

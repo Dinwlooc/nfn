@@ -19,15 +19,25 @@ static func evaluate(game_state: GameState) -> MatchResult:
 		return result
 	var winning_camp: int = int(alive_camps.keys()[0])
 	result.is_draw = false
-	if winning_camp < 0:
+	if winning_camp <= 0:
 		for player: Player in alive_players:
 			if camp_key(player) == winning_camp:
 				result.winner_player_ids.append(player.get_id())
 		return result
 	result.winner_team_ids.append(winning_camp)
+	var winner_ids: Dictionary[int, bool] = {}
 	for player_id: int in game_state.participant_team_ids.keys():
-		if int(game_state.participant_team_ids[player_id]) == winning_camp:
-			result.winner_player_ids.append(player_id)
+		if int(game_state.participant_team_ids[player_id]) != winning_camp:
+			continue
+		winner_ids[player_id] = true
+		result.winner_player_ids.append(player_id)
+	for player: Player in alive_players:
+		if camp_key(player) != winning_camp:
+			continue
+		if winner_ids.has(player.get_id()):
+			continue
+		winner_ids[player.get_id()] = true
+		result.winner_player_ids.append(player.get_id())
 	return result
 ## 阵营键：团队战取 team_id（>0 按队计），各自为战取负的玩家 id（按人计）
 ## @pure

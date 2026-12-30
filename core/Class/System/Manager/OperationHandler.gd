@@ -26,6 +26,9 @@ signal operation_validated(request: OperationRequest)
 ## 可响应的玩家 ID 列表更新信号
 ## @emitter
 signal permissions_updated(responsive_player_ids: PackedInt32Array)
+## 来自人类且经校验受理的操作信号（用于主阶段挂机判定）
+## @emitter
+signal human_action_accepted(player_id: int, operation_name: StringName)
 
 #=== Enums ===
 ## 请求的终态
@@ -55,8 +58,9 @@ func apply_control_switch(player_id: int, new_peer_id: int) -> void:
 	if _pending_requests.has(player_id):
 		var current: OperationRequest = _pending_requests[player_id]
 		if current != _null_request:
+			current.suppress_retry = true
 			_cleanup_request(player_id)
-		permissions_updated.emit(_get_responsive_player_ids())
+	permissions_updated.emit(_get_responsive_player_ids())
 ## 注入会话网关（与传输层共用同一实例）
 ## @side_effect
 func set_session_gateway(gateway: Variant) -> void:
@@ -90,6 +94,9 @@ func handle_request(request: OperationRequest) -> void:
 		GlobalConsole._print(["OperationHandler:取消请求：", request.get_operation_name(), "。原因：玩家无响应权"])
 		return
 	_setup_request_tracking(player_id, request)
+	var operation_name: StringName = request.get_operation_name()
+	if request.source_peer_id > 0 and (operation_name == &"play_card" or operation_name == &"abandon_response"):
+		human_action_accepted.emit(player_id, operation_name)
 	operation_validated.emit(request)
 ## 设置玩家响应状态（启用/禁用）
 ## @internal @emitter
@@ -153,10 +160,10 @@ func _cleanup_request(player_id: int) -> void:
 	var request: OperationRequest = _pending_requests[player_id]
 	if request == _null_request:
 		return
+	_pending_requests[player_id] = _null_request
+	_disconnect_request_signals(request)
 	if request.state == OperationRequest.State.PROCESS:
 		request.cancel()
-	_disconnect_request_signals(request)
-	_pending_requests[player_id] = _null_request
 ## 断开请求信号连接
 ## @signal_listener
 func _disconnect_request_signals(request: OperationRequest) -> void:

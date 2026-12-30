@@ -13,9 +13,11 @@ script/source = "const command:Dictionary = {
 		&\"c_connect_to\":{&\"min\":1,&\"max\":1,&\"mes\":\"c_connect_to(url)-客户端指令。连接指定地址的服务器。\"},
 		&\"c_damage\":{&\"min\":0,&\"max\":3,&\"mes\":\"c_damage()-服务器指令。强制生成对目标的伤害命令。\"},
 		&\"c_close\":{&\"min\":0,&\"max\":0,&\"mes\":\"c_close()-客户端指令。断开当前连接。\"},
+		&\"c_reclaim\":{&\"min\":0,&\"max\":0,&\"mes\":\"c_reclaim()-客户端指令。请求收回被服务器 Agent 托管的本人席位控制权。\"},
+		&\"c_snapshot\":{&\"min\":0,&\"max\":0,&\"mes\":\"c_snapshot()-客户端指令。强制请求服务器发送全量快照并启动渲染层全量重建。\"},
 	}
 
-const command_name:PackedStringArray = [\"c_start\",\"c_draw\",\"c_help\",\"c_select_hand_card\",\"c_select_target\",\"c_play_selected_card\",\"c_discard_cards\",\"c_abandon_response\",\"c_connect_to\",\"c_damage\",\"c_close\"]
+const command_name:PackedStringArray = [\"c_start\",\"c_draw\",\"c_help\",\"c_select_hand_card\",\"c_select_target\",\"c_play_selected_card\",\"c_discard_cards\",\"c_abandon_response\",\"c_connect_to\",\"c_damage\",\"c_close\",\"c_reclaim\",\"c_snapshot\"]
 "
 
 [resource]

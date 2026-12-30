@@ -12,6 +12,10 @@ const MENU_SCENE: String = "res://core/tscn/meum/main_meum.tscn"
 const ERROR_DISPLAY_SECONDS: float = 1.0
 ## 终局结果播报在中央文本管理器中的生成器身份（不与 GameHintProvider 冲突）
 const MATCH_RESULT_PROVIDER_ID: int = -1001
+## 托管中状态在中央文本管理器中的生成器身份（不与提示/终局播报冲突）
+const HOSTING_PROVIDER_ID: int = -1002
+## 牌桌中央托管中提示文案
+const HOSTING_CENTER_TEXT: String = "托管中 · 按 Ctrl 取消托管"
 ## 闲置牌桌场景（main_game 在 room_shell_hosted 下仅渲染牌桌，不装配 System）
 const IDLE_TABLE_SCENE: PackedScene = preload("res://core/tscn/game/main_game.tscn")
 ## 牌桌逻辑分辨率（16:9 固定子视口与本体尺寸）
@@ -34,6 +38,8 @@ const LobbySeatViewScript: Script = preload("res://core/tscn/room_shell/lobby_se
 const LobbySpectatorViewScript: Script = preload("res://core/tscn/room_shell/lobby_spectator_view.gd")
 ## 交流插件消息数据脚本（预加载常量；无头模式不依赖全局类缓存）
 const PluginMessageScript: Script = preload("res://core/Class/Shared/Plugin/PluginMessageData.gd")
+## 房间席位数据脚本（预加载常量；无头模式不依赖全局类缓存）
+const RoomSeatDataScript: Script = preload("res://core/Class/Shared/RoomRules/RoomSeatData.gd")
 ## 聊天面板场景（M6-2 Worker 产出，由房间外壳装配）
 const ChatPanelScene: PackedScene = preload("res://core/tscn/room_shell/chat_panel/chat_panel.tscn")
 ## 抛射砸蛋插件场景（M6-3 Worker 产出，由房间外壳装配）
@@ -85,6 +91,11 @@ var _leaving: bool = false
 var _idle_table: Node = null
 ## 是否已启动游戏（防重复装配/重复开局）
 var _started: bool = false
+## 本局终局结果是否已播报（播报期间托管中提示与收回入口让位）
+var _match_result_announced: bool = false
+## 客户端托管接管服务端托管的过渡中标记（过渡期间允许两者短暂并存）
+var _client_hosting_takeover_pending: bool = false
+
 ## 是否存在在途正式开局请求（防连点重复发请求；结束或失败时清除）
 var _start_in_flight: bool = false
 ## 当前视图模式（ROOM=0，TABLE=1）
@@ -142,6 +153,7 @@ func _ready() -> void:
 	lobby_layer.team_changed.connect(_on_team_changed)
 	lobby_layer.arrangement_mode_changed.connect(_on_arrangement_mode_changed)
 	lobby_layer.nickname_submitted.connect(_on_nickname_submitted)
+	lobby_layer.reclaim_requested.connect(_on_reclaim_button_requested)
 	session_layer.room_closed.connect(_on_room_closed)
 	session_layer.room_ready.connect(_on_room_ready)
 	session_layer.room_state_changed.connect(_on_room_state_changed)
@@ -152,13 +164,27 @@ func _ready() -> void:
 	session_layer.match_ended.connect(_on_match_ended)
 	if not GlobalConsole.c_start.is_connected(_on_click_start_requested):
 		GlobalConsole.c_start.connect(_on_click_start_requested)
+	if not GlobalConsole.c_reclaim.is_connected(_on_reclaim_control_requested):
+		GlobalConsole.c_reclaim.connect(_on_reclaim_control_requested)
+	if not GlobalConsole.c_snapshot.is_connected(_on_snapshot_command_requested):
+		GlobalConsole.c_snapshot.connect(_on_snapshot_command_requested)
 	session_layer.rebuild_slot_callback = rebuild_match_slot
+	session_layer.rebuild_render_root_callback = rebuild_render_root
+	session_layer.reclaim_eligibility_callback = _is_player_eligible_for_reclaim
 	session_layer.snapshot_requested.connect(_on_snapshot_requested)
 	session_layer.player_rebind_requested.connect(_on_player_rebind_requested)
 	session_layer.control_switch_requested.connect(_on_control_switch_requested)
+	session_layer.agent_hosting_switch_requested.connect(_on_agent_hosting_switch_requested)
+	session_layer.active_match_seat_disconnected.connect(_on_active_match_seat_disconnected)
+	session_layer.active_match_seat_reconnected.connect(_on_active_match_seat_reconnected)
+	session_layer.viewer_player_changed.connect(_on_viewer_player_changed)
+	session_layer.rebuild_finished.connect(_on_match_rebuild_finished)
+	session_layer.agent_hosting_notified.connect(_on_agent_hosting_notified)
 	register_user_anchor_provider(ROOM, Callable(self, "_resolve_lobby_user_anchor_local"))
 	register_user_anchor_provider(TABLE, Callable(self, "_resolve_table_user_anchor_local"))
 	_instantiate_idle_table()
+	_bind_hosting_ctrl_input()
+
 	_mount_plugins()
 	if not get_viewport().size_changed.is_connected(_on_viewport_size_changed):
 		get_viewport().size_changed.connect(_on_viewport_size_changed)
@@ -173,6 +199,10 @@ func _exit_tree() -> void:
 	_start_in_flight = false
 	if GlobalConsole.c_start.is_connected(_on_click_start_requested):
 		GlobalConsole.c_start.disconnect(_on_click_start_requested)
+	if GlobalConsole.c_reclaim.is_connected(_on_reclaim_control_requested):
+		GlobalConsole.c_reclaim.disconnect(_on_reclaim_control_requested)
+	if GlobalConsole.c_snapshot.is_connected(_on_snapshot_command_requested):
+		GlobalConsole.c_snapshot.disconnect(_on_snapshot_command_requested)
 	if _launch_context != null:
 		_launch_context.set_room_shell_click_start(false)
 		_launch_context.room_shell_hosted = false
@@ -213,6 +243,20 @@ func _unhandled_input(event: InputEvent) -> void:
 			set_view_mode(ROOM, true)
 			viewport.set_input_as_handled()
 		return
+	if key_event.keycode == KEY_CTRL or key_event.physical_keycode == KEY_CTRL:
+		if _leaving or _match_result_announced:
+			return
+		if _is_text_input_focused():
+			return
+		if not _started or not session_layer.is_match_active():
+			return
+		if is_local_seat_hosted():
+			request_reclaim_control()
+			viewport.set_input_as_handled()
+			return
+		_toggle_client_hosting()
+		viewport.set_input_as_handled()
+		return
 	if key_event.keycode == KEY_T:
 		if _is_text_input_focused():
 			return
@@ -250,6 +294,8 @@ func _stop_active_system() -> void:
 	if system != null and system.has_method(&"shutdown_match"):
 		if system.has_signal(&"victory_decided") and system.victory_decided.is_connected(_on_system_victory_decided):
 			system.victory_decided.disconnect(_on_system_victory_decided)
+		if system.has_signal(&"agent_hosting_requested") and system.agent_hosting_requested.is_connected(_on_system_agent_hosting_requested):
+			system.agent_hosting_requested.disconnect(_on_system_agent_hosting_requested)
 		system.shutdown_match()
 ## 当前是否满足仅房主牌桌点击启动：未开局、本地房主、房间内仅房主、已连接且无在途启动
 func can_click_start() -> bool:
@@ -279,6 +325,7 @@ func _on_match_ended(_ended_match_id: int) -> void:
 		return
 	_stop_active_system()
 	_started = false
+	_match_result_announced = false
 	_start_in_flight = false
 	_match_user_player_ids.clear()
 	_match_seat_player_ids.clear()
@@ -294,6 +341,7 @@ func _on_match_ended(_ended_match_id: int) -> void:
 	_sync_table_input_mode()
 	_layout_table_frame(get_viewport_rect().size)
 	game_ended.emit()
+	_sync_hosting_status()
 ## 房主系统判定终局胜负：请求会话层广播结果并安排结算播报后的回房
 ## @signal_listener
 func _on_system_victory_decided(result: MatchResult) -> void:
@@ -309,6 +357,8 @@ func _on_match_result_received(result: MatchResult) -> void:
 func _announce_match_result(result: MatchResult) -> void:
 	if result == null:
 		return
+	_match_result_announced = true
+	_sync_hosting_status()
 	var text: String = "平局"
 	if not result.is_draw:
 		var winner_names: PackedStringArray = PackedStringArray()
@@ -324,6 +374,23 @@ func _announce_match_result(result: MatchResult) -> void:
 	if render_control == null or render_control.render_context == null:
 		return
 	render_control.render_context.text_manager.push_text(RenderArea.DefaultArea.CENTER, RenderContext.PUBLIC_PLAYER_ID, MATCH_RESULT_PROVIDER_ID, text)
+
+## 静默重建完成后按渲染态恢复终局播报：结算期快照恢复（重连/加入）补中央文本，已播报则跳过
+## @side_effect
+func _announce_match_result_from_state() -> void:
+	if _leaving or _match_result_announced:
+		return
+	var render_control: RenderControl = _resolve_current_render_control()
+	if render_control == null or render_control.render_context == null:
+		return
+	var state_manager: RenderStateManager = render_control.render_context.state_manager
+	if state_manager == null or not state_manager.is_match_settling():
+		return
+	var result: MatchResult = MatchResult.new()
+	result.winner_team_ids = state_manager.get_winner_team_ids()
+	result.winner_player_ids = state_manager.get_winner_player_ids()
+	result.is_draw = state_manager.is_match_draw()
+	_announce_match_result(result)
 
 ## 切换 ROOM/TABLE 视图模式（支持缓动与重入打断继续）
 ## @side_effect
@@ -395,18 +462,51 @@ func _instantiate_idle_table() -> void:
 	_idle_table = IDLE_TABLE_SCENE.instantiate()
 	_idle_table.name = &"IdleTable"
 	match_slot.add_child(_idle_table)
+## 仅重建渲染根 Control：保留 System/Timer/AgentManager 等兄弟节点挂载，返回新 RenderControl
+## @side_effect
+func rebuild_render_root() -> RenderControl:
+	if _idle_table == null:
+		return null
+	var old_control: Node = _idle_table.get_node_or_null("Control")
+	if old_control != null:
+		_idle_table.remove_child(old_control)
+		old_control.queue_free()
+	var template: Node = IDLE_TABLE_SCENE.instantiate()
+	var new_control: Control = template.get_node_or_null("Control") as Control
+	if new_control == null:
+		template.free()
+		return null
+	template.remove_child(new_control)
+	template.free()
+	new_control.name = &"Control"
+	_idle_table.add_child(new_control)
+	return new_control as RenderControl
 ## 重建 MatchSlot：卸载旧牌桌并新建同场景实例，返回新 RenderControl（不销毁房间外壳）
 ## @side_effect
 func rebuild_match_slot() -> RenderControl:
+	var preserve_render_ai: bool = false
+	if _started and _idle_table != null:
+		var old_agent_manager: Node = _idle_table.get_node_or_null("AgentManager")
+		if old_agent_manager != null and old_agent_manager.render_module != null:
+			preserve_render_ai = bool(old_agent_manager.render_module.is_enabled())
 	if _idle_table != null:
 		if _idle_table.get_parent() == match_slot:
 			match_slot.remove_child(_idle_table)
 		_idle_table.queue_free()
 		_idle_table = null
 	_instantiate_idle_table()
+	_bind_hosting_ctrl_input()
+
 	if _idle_table == null:
 		return null
-	return _idle_table.get_node_or_null("Control") as RenderControl
+	if preserve_render_ai:
+		var new_agent_manager: Node = _idle_table.get_node_or_null("AgentManager")
+		if new_agent_manager != null and new_agent_manager.render_module != null:
+			new_agent_manager.render_module.set_enabled(true)
+	var rebuilt_control: RenderControl = _idle_table.get_node_or_null("Control") as RenderControl
+	if _started:
+		_sync_hosting_status()
+	return rebuilt_control
 
 ## 视口尺寸变化：退出停留期间忽略重排，其余中止进行中缓动并按当前模式瞬时重排
 ## @signal_listener
@@ -537,8 +637,10 @@ func _apply_final_view_state(mode: int) -> void:
 	var viewport_size: Vector2 = get_viewport_rect().size
 	if viewport_size.x > 0.0 and viewport_size.y > 0.0:
 		_layout_table_frame(viewport_size)
+		_sync_hosting_status()
 		return
 	_apply_final_chrome_state(mode)
+	_sync_hosting_status()
 
 ## 应用大厅层、热区与外框/底框的终态显隐和透明度（不改变连接中隐藏状态）
 ## @side_effect
@@ -635,6 +737,7 @@ func should_request_snapshot_for_start(data: Variant) -> bool:
 func _on_match_started(data: Variant) -> void:
 	if _leaving or _started:
 		return
+	_match_result_announced = false
 	_started = true
 	_start_in_flight = false
 	_sync_room_click_start()
@@ -666,11 +769,14 @@ func _on_match_started(data: Variant) -> void:
 				system.snapshot_captured.connect(_on_system_snapshot_captured)
 			if system.has_signal(&"victory_decided"):
 				system.victory_decided.connect(_on_system_victory_decided)
+			if system.has_signal(&"agent_hosting_requested"):
+				system.agent_hosting_requested.connect(_on_system_agent_hosting_requested)
 			system.start_match(data.members)
 	set_view_mode(TABLE, true)
 	if should_request_snapshot_for_start(data):
 		session_layer.request_match_snapshot()
 	game_started.emit()
+	_sync_hosting_status()
 ## 服务器侧收到快照请求：登记待发并请求在原子边界抓取快照
 ## @signal_listener
 func _on_snapshot_requested(user_id: int) -> void:
@@ -701,16 +807,346 @@ func _on_control_switch_requested(owner_user_id: int, new_peer_id: int) -> void:
 	var system: Node = _idle_table.get_node_or_null("System")
 	if system == null or not system.has_method(&"apply_control_switch"):
 		return
-	var player_id: int = int(_match_user_player_ids.get(owner_user_id, 0))
+	var player_id: int = _resolve_match_player_id_for_user(owner_user_id)
 	if player_id > 0:
+		_match_user_player_ids[owner_user_id] = player_id
 		system.apply_control_switch(player_id, new_peer_id)
+## 服务端 Agent 托管切换：由挂载空间挂载/保留代理，不改写玩家 peer 与 user 映射
+## @signal_listener
+func _on_agent_hosting_switch_requested(owner_user_id: int) -> void:
+	if _leaving or session_layer.get_mode() != LaunchContext.Mode.CREATE or _idle_table == null:
+		return
+	var player_id: int = _resolve_match_player_id_for_user(owner_user_id)
+	if player_id <= 0:
+		return
+	_match_user_player_ids[owner_user_id] = player_id
+	_attach_hosting_agent(player_id)
+## 为托管席挂载系统层 Agent：保留 Player.peer_id 与 peer 校验映射，仅清理待处理请求并刷新响应权
+## @side_effect
+func _attach_hosting_agent(player_id: int) -> bool:
+	if _idle_table == null:
+		return false
+	var system: Node = _idle_table.get_node_or_null("System")
+	if system == null:
+		return false
+	var player: Player = system.game_state.player_manager.get_player_by_id(player_id)
+	if player == null or player.is_dead:
+		return false
+	var agent_manager: Node = _idle_table.get_node_or_null("AgentManager")
+	if agent_manager == null or agent_manager.system_module == null:
+		return false
+	agent_manager.system_module.attach_agent(player_id)
+	system.operation_handler.apply_control_switch(player_id, player.peer_id)
+	return agent_manager.system_module.has_agent(player_id)
+## 解析用户在权威席位/对局映射中的 player_id：优先按 controller_user_id，其次 owner_user_id，最后回落开局映射
+## @pure
+func _resolve_match_player_id_for_user(user_id: int) -> int:
+	if user_id <= 0:
+		return 0
+	if session_layer != null and session_layer.room_state != null:
+		for raw_controller_seat: Variant in session_layer.room_state.seats:
+			if raw_controller_seat != null and int(raw_controller_seat.player_id) > 0 and int(raw_controller_seat.controller_user_id) == user_id:
+				return int(raw_controller_seat.player_id)
+		for raw_owner_seat: Variant in session_layer.room_state.seats:
+			if raw_owner_seat != null and int(raw_owner_seat.player_id) > 0 and int(raw_owner_seat.owner_user_id) == user_id:
+				return int(raw_owner_seat.player_id)
+	return int(_match_user_player_ids.get(user_id, 0))
+## 按权威席位表同步玩家/控制者到 player_id 映射（接管与归属变化时双端一致）
+## @side_effect
+func _sync_match_user_player_ids_from_room_state() -> void:
+	if session_layer == null or session_layer.room_state == null:
+		return
+	for raw_seat: Variant in session_layer.room_state.seats:
+		if raw_seat == null or int(raw_seat.player_id) <= 0:
+			continue
+		var mapped_player_id: int = int(raw_seat.player_id)
+		if int(raw_seat.owner_user_id) > 0:
+			_match_user_player_ids[int(raw_seat.owner_user_id)] = mapped_player_id
+		if int(raw_seat.controller_user_id) > 0:
+			_match_user_player_ids[int(raw_seat.controller_user_id)] = mapped_player_id
+## 活跃对局中在座成员断线：存活玩家立即转服务器 Agent 托管（阵亡场外玩家不托管）
+## @signal_listener
+func _on_active_match_seat_disconnected(user_id: int, _seat_index: int) -> void:
+	if _leaving or session_layer.get_mode() != LaunchContext.Mode.CREATE or _idle_table == null:
+		return
+	var player_id: int = int(_match_user_player_ids.get(user_id, 0))
+	if player_id <= 0:
+		return
+	_ensure_player_hosted(player_id)
+## 活跃对局中在座成员重连：原主重连且席位仍处于服务器 Agent 托管时自动收回为原主本人（阵亡场外玩家不收回）
+## @signal_listener
+func _on_active_match_seat_reconnected(user_id: int, seat_index: int) -> void:
+	if _leaving or session_layer.get_mode() != LaunchContext.Mode.CREATE or _idle_table == null:
+		return
+	var system: Node = _idle_table.get_node_or_null("System")
+	if system == null or not system.has_method(&"apply_control_switch"):
+		return
+	var player_id: int = int(_match_user_player_ids.get(user_id, 0))
+	if player_id <= 0:
+		return
+	var player: Player = system.game_state.player_manager.get_player_by_id(player_id)
+	if player == null or player.is_dead or player.seat_index < 0:
+		return
+	session_layer.switch_seat_controller(seat_index, user_id, RoomSeatDataScript.ControllerKind.OWNER_HUMAN)
+## 系统层请求挂机托管：存活玩家转服务器 Agent 托管
+## @signal_listener
+func _on_system_agent_hosting_requested(player_id: int, _reason: StringName) -> void:
+	if _leaving or session_layer.get_mode() != LaunchContext.Mode.CREATE or _idle_table == null:
+		return
+	_ensure_player_hosted(player_id)
+## 确保玩家席位由服务器 Agent 托管：房间席非托管则切换席位，已是托管席则补齐系统层挂载
+## @side_effect
+func _ensure_player_hosted(player_id: int) -> void:
+	var system: Node = _idle_table.get_node_or_null("System")
+	if system == null or not system.has_method(&"apply_control_switch"):
+		return
+	var player: Player = system.game_state.player_manager.get_player_by_id(player_id)
+	if player == null or player.is_dead:
+		return
+	var seat: Variant = _find_room_seat_by_player_id(player_id)
+	if seat == null:
+		return
+	if int(seat.controller_kind) == RoomSeatDataScript.ControllerKind.SERVER_AGENT and int(seat.controller_user_id) == 0:
+		if system.has_agent_for_player(player_id):
+			return
+		_attach_hosting_agent(player_id)
+		return
+	session_layer.host_seat_by_player_id(player_id)
+## 按对局玩家 id 查找房间席位数据；未找到返回 null
+## @nullable_pure
+func _find_room_seat_by_player_id(player_id: int) -> Variant:
+	if session_layer.room_state == null:
+		return null
+	for raw_seat: Variant in session_layer.room_state.seats:
+		if raw_seat != null and int(raw_seat.player_id) == player_id:
+			return raw_seat
+	return null
 ## 系统快照抓取回调：对仍待发的用户单播 SnapshotApply 渲染请求
 ## @signal_listener
 func _on_system_snapshot_captured(viewer_user_id: int, snapshot: Variant) -> void:
+	if session_layer.get_mode() == LaunchContext.Mode.CREATE and viewer_user_id == session_layer.get_self_user_id():
+		if session_layer.apply_control_snapshot(snapshot):
+			session_layer.finish_match_rebuild()
+			return
+		session_layer.abort_match_rebuild()
+		return
 	if not _pending_snapshot_users.has(viewer_user_id):
 		return
 	_pending_snapshot_users.erase(viewer_user_id)
 	_send_match_snapshot(viewer_user_id, snapshot)
+## 本端观察视角随控制权切换发生变化：重建渲染根 Control 并按新视角重授全量快照（旧控制端切公开视角，新控制端收私有快照）
+## @signal_listener
+func _on_viewer_player_changed(_previous_player_id: int, _new_player_id: int) -> void:
+	if _leaving or not _started or not session_layer.is_match_active() or _idle_table == null:
+		return
+	_switch_control_view()
+## 控制权切换视角流水线：静默缓冲 + 仅重建渲染根 Control + 按当前视角取全量快照（房主本地直通）
+## @side_effect
+func _switch_control_view() -> void:
+	if session_layer.get_mode() == LaunchContext.Mode.CREATE:
+		session_layer.begin_match_rebuild()
+		if rebuild_render_root() == null:
+			session_layer.abort_match_rebuild()
+			return
+		_sync_hosting_status()
+		var system: Node = _idle_table.get_node_or_null("System")
+		if system == null or not system.has_method(&"request_snapshot"):
+			session_layer.abort_match_rebuild()
+			return
+		var self_user_id: int = session_layer.get_self_user_id()
+		system.request_snapshot(self_user_id, session_layer.resolve_viewer_player_id(self_user_id))
+		return
+	var render_control: RenderControl = session_layer.prepare_control_view_switch()
+	if render_control == null:
+		session_layer.abort_match_rebuild()
+		return
+	_sync_hosting_status()
+	session_layer.request_match_snapshot()
+## 本端用户是否存在处于服务器 Agent 托管且已绑定 player_id 的在座席位（仅活跃对局内有效）
+## @pure
+func is_local_seat_hosted() -> bool:
+	if _leaving or session_layer == null or not session_layer.is_match_active():
+		return false
+	var self_user_id: int = session_layer.get_self_user_id()
+	if self_user_id <= 0 or session_layer.room_state == null:
+		return false
+	for raw_seat: Variant in session_layer.room_state.seats:
+		if raw_seat == null:
+			continue
+		if (
+			int(raw_seat.owner_user_id) == self_user_id
+			and int(raw_seat.controller_kind) == RoomSeatDataScript.ControllerKind.SERVER_AGENT
+			and int(raw_seat.player_id) > 0
+		):
+			return true
+	return false
+## 同步托管中状态到大厅（状态后缀与收回按钮）与牌桌中央文本；系统层托管生效时抑制客户端托管以保持互斥
+## @side_effect
+func _sync_hosting_status() -> void:
+	if _leaving:
+		return
+	var server_hosted: bool = is_local_seat_hosted()
+	if not server_hosted:
+		_client_hosting_takeover_pending = false
+	if server_hosted and _is_client_hosted() and not _client_hosting_takeover_pending:
+		_disable_client_hosting()
+	var hosted: bool = (server_hosted or _is_client_hosted()) and _started and session_layer.is_match_active() and not _match_result_announced
+	if lobby_layer != null and lobby_layer.has_method(&"set_hosting_state"):
+		lobby_layer.set_hosting_state(hosted, server_hosted)
+	_apply_hosting_center_text(hosted)
+## 本端是否处于客户端托管（渲染层本地 AI 托管开关开启）
+## @pure
+func _is_client_hosted() -> bool:
+	if _idle_table == null:
+		return false
+	var agent_manager: Node = _idle_table.get_node_or_null("AgentManager")
+	if agent_manager == null or agent_manager.render_module == null:
+		return false
+	return bool(agent_manager.render_module.is_enabled())
+## 关闭客户端托管
+## @side_effect
+func _disable_client_hosting() -> void:
+	if _idle_table == null:
+		return
+	var agent_manager: Node = _idle_table.get_node_or_null("AgentManager")
+	if agent_manager == null or agent_manager.render_module == null:
+		return
+	agent_manager.render_module.set_enabled(false)
+## 绑定闲置牌桌 AgentManager：由房间外壳统一接管 CTRL 托管输入并转发客户端托管状态变化
+## @side_effect
+func _bind_hosting_ctrl_input() -> void:
+	if _idle_table == null:
+		return
+	var agent_manager: Node = _idle_table.get_node_or_null("AgentManager")
+	if agent_manager == null or agent_manager.render_module == null:
+		return
+	if agent_manager.has_method(&"set_hosting_input_external"):
+		agent_manager.set_hosting_input_external(true)
+	if not agent_manager.render_module.hosting_state_changed.is_connected(_on_client_hosting_state_changed):
+		agent_manager.render_module.hosting_state_changed.connect(_on_client_hosting_state_changed)
+## 切换客户端托管开关（CTRL 在未处于系统层托管时调用）
+## @side_effect
+func _toggle_client_hosting() -> void:
+	if _idle_table == null:
+		return
+	var agent_manager: Node = _idle_table.get_node_or_null("AgentManager")
+	if agent_manager == null or agent_manager.render_module == null:
+		return
+	agent_manager.render_module.toggle()
+## 客户端托管开关变化：刷新托管中显示
+## @signal_listener
+func _on_client_hosting_state_changed(_enabled: bool) -> void:
+	_sync_hosting_status()
+## 按托管中状态推送或清除牌桌中央文本（仅 TABLE 视图显示）
+## @side_effect
+func _apply_hosting_center_text(hosted: bool) -> void:
+	var render_control: RenderControl = _resolve_current_render_control()
+	if render_control == null or render_control.render_context == null:
+		return
+	var text_manager: CenterTextManager = render_control.render_context.text_manager
+	if text_manager == null:
+		return
+	if hosted and _view_mode == TABLE:
+		text_manager.push_text(RenderArea.DefaultArea.CENTER, RenderContext.PUBLIC_PLAYER_ID, HOSTING_PROVIDER_ID, HOSTING_CENTER_TEXT)
+		return
+	text_manager.clear_text(RenderArea.DefaultArea.CENTER, RenderContext.PUBLIC_PLAYER_ID, HOSTING_PROVIDER_ID)
+## 托管收回资格校验：玩家存活且在座（供会话层收回通道使用）
+## @pure
+func _is_player_eligible_for_reclaim(player_id: int) -> bool:
+	if _idle_table == null:
+		return false
+	var system: Node = _idle_table.get_node_or_null("System")
+	if system == null:
+		return false
+	var game_state: Variant = system.game_state
+	if game_state == null or game_state.player_manager == null:
+		return false
+	var player: Player = game_state.player_manager.get_player_by_id(player_id)
+	return player != null and not player.is_dead and player.seat_index >= 0
+## 大厅收回按钮入口
+## @signal_listener
+func _on_reclaim_button_requested() -> void:
+	if _leaving or _match_result_announced:
+		return
+	if not is_local_seat_hosted():
+		return
+	request_reclaim_control()
+## 静默重建期结束：新渲染根重新同步托管中状态
+## @signal_listener
+func _on_match_rebuild_finished() -> void:
+	_sync_hosting_status()
+	_announce_match_result_from_state()
+## 收到服务端 AI 托管通知：仅 JOIN 客机在活跃对局且本端席位处于托管时响应
+## @signal_listener
+func _on_agent_hosting_notified() -> void:
+	if _leaving or not _started or _match_result_announced:
+		return
+	if _idle_table == null or session_layer == null:
+		return
+	if session_layer.get_mode() != LaunchContext.Mode.JOIN:
+		return
+	if not session_layer.is_match_active() or not is_local_seat_hosted():
+		return
+	_apply_client_agent_hosting_response()
+
+## 客户端 AI 托管过渡响应：启用渲染层本地 AI 并自动取消服务端 AI 托管；失败回滚本地 AI
+## @side_effect
+func _apply_client_agent_hosting_response() -> bool:
+	if _leaving or _match_result_announced or _idle_table == null:
+		return false
+	if not is_local_seat_hosted():
+		return false
+	var agent_manager: Node = _idle_table.get_node_or_null("AgentManager")
+	if agent_manager == null or agent_manager.render_module == null:
+		return false
+	if not agent_manager.is_processing():
+		agent_manager.initialize_render(_resolve_current_render_control())
+	if not agent_manager.is_processing():
+		return false
+	var was_enabled: bool = bool(agent_manager.render_module.is_enabled())
+	_client_hosting_takeover_pending = true
+	agent_manager.render_module.set_enabled(true)
+	var reclaim_error: StringName = request_reclaim_control()
+	if reclaim_error != &"":
+		_client_hosting_takeover_pending = false
+		agent_manager.render_module.set_enabled(was_enabled)
+		return false
+	return true
+## 请求收回被服务器 Agent 托管的本人席位控制权（经房间轻量化信息通道）
+func request_reclaim_control() -> StringName:
+	if _leaving:
+		return &"closing"
+	return session_layer.request_reclaim_control()
+## 控制台收回托管指令入口
+## @signal_listener
+func _on_reclaim_control_requested() -> void:
+	request_reclaim_control()
+## 控制台指令：强制请求服务端发送全量快照并启动渲染层全量重建（测试用）
+## @side_effect
+func _on_snapshot_command_requested() -> void:
+	if _leaving or not _started or not session_layer.is_match_active():
+		GlobalConsole._print("c_snapshot：当前不在活跃对局中")
+		return
+	if session_layer.get_mode() == LaunchContext.Mode.JOIN:
+		var join_error: StringName = session_layer.request_match_snapshot()
+		if join_error != &"":
+			GlobalConsole._print("c_snapshot：请求全量快照失败（%s）" % String(join_error))
+		return
+	session_layer.begin_match_rebuild()
+	if rebuild_render_root() == null:
+		session_layer.abort_match_rebuild()
+		GlobalConsole._print("c_snapshot：重建渲染根失败")
+		return
+	var system: Node = _idle_table.get_node_or_null("System") if _idle_table != null else null
+	if system == null or not system.has_method(&"request_snapshot"):
+		session_layer.abort_match_rebuild()
+		GlobalConsole._print("c_snapshot：系统未就绪")
+		return
+	var host_error: StringName = session_layer.request_match_snapshot()
+	if host_error != &"":
+		session_layer.abort_match_rebuild()
+		GlobalConsole._print("c_snapshot：请求全量快照失败（%s）" % String(host_error))
+		return
 ## 序列化快照并单播给目标用户所在 peer（协议负载编码失败则放弃）
 ## @side_effect
 func _send_match_snapshot(user_id: int, snapshot: Variant) -> void:
@@ -725,6 +1161,11 @@ func _send_match_snapshot(user_id: int, snapshot: Variant) -> void:
 ## 房间态变化：离开或牌桌未就绪时跳过；非 ROOM 态或转场中仅记脏，落回 ROOM 终态时补渲染
 ## @signal_listener
 func _on_room_state_changed(_state: Variant) -> void:
+	_sync_hosting_status()
+	if _started:
+		_sync_match_user_player_ids_from_room_state()
+		if _view_mode == TABLE:
+			_refresh_table_identity_labels()
 	_sync_room_click_start()
 	if _leaving or not table_frame.visible:
 		return
@@ -761,7 +1202,10 @@ func _refresh_table_identity_labels() -> void:
 
 ## 房间操作被拒提示：写入大厅状态文案
 ## @signal_listener
-func _on_room_notice_shown(_error_code: StringName, text: String) -> void:
+func _on_room_notice_shown(error_code: StringName, text: String) -> void:
+	if error_code != &"" and _client_hosting_takeover_pending:
+		_client_hosting_takeover_pending = false
+		_sync_hosting_status()
 	if not lobby_layer.visible:
 		return
 	var status_label: Label = lobby_layer.get_node_or_null("StatusLabel") as Label

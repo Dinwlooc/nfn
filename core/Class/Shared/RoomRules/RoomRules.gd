@@ -165,6 +165,50 @@ static func spectate(state: RoomStateDataScript, user_id: int) -> StringName:
 		state.spectator_user_ids.append(user_id)
 	apply_team_assignment(state)
 	return &""
+## 校验观战者接管无主 AI 席（只读无副作用）：按 target_player_id 寻址，观战身份、防双控制与目标为无主服务器 Agent 席
+## @pure
+static func validate_take_over_ai_seat(state: RoomStateDataScript, user_id: int, target_player_id: int) -> StringName:
+	if state == null:
+		return &"room_not_ready"
+	if user_id <= 0:
+		return &"not_spectator"
+	if _find_seat_array_index(state, user_id) >= 0:
+		return &"not_spectator"
+	if _find_spectator_index(state, user_id) < 0:
+		return &"not_spectator"
+	if find_seat_by_controller(state, user_id) >= 0:
+		return &"duplicate_controller"
+	if target_player_id <= 0:
+		return &"seat_not_found"
+	var target_seat: RoomSeatDataScript = _find_seat_by_player_id(state, target_player_id)
+	if target_seat == null:
+		return &"seat_not_found"
+	if target_seat.owner_user_id != 0 or target_seat.controller_kind != RoomSeatDataScript.ControllerKind.SERVER_AGENT or target_seat.controller_user_id != 0:
+		return &"not_ai_seat"
+	return &""
+## 观战者接管无主 AI 席：校验通过后移除观战位并把席位绑定给该观战者为 OWNER_HUMAN（沿用原 player_id，角色手牌不变）
+static func take_over_ai_seat(state: RoomStateDataScript, user_id: int, target_player_id: int) -> StringName:
+	var error_code: StringName = validate_take_over_ai_seat(state, user_id, target_player_id)
+	if error_code != &"":
+		return error_code
+	var target_seat: RoomSeatDataScript = _find_seat_by_player_id(state, target_player_id)
+	var spectator_idx: int = _find_spectator_index(state, user_id)
+	if target_seat == null or spectator_idx < 0:
+		return &"seat_not_found"
+	state.spectator_user_ids.remove_at(spectator_idx)
+	target_seat.owner_user_id = user_id
+	target_seat.controller_user_id = user_id
+	target_seat.controller_kind = RoomSeatDataScript.ControllerKind.OWNER_HUMAN
+	return &""
+## 按 player_id 查找席位数组下标（未命中返回 -1）
+## @pure
+static func _find_seat_by_player_id(state: RoomStateDataScript, player_id: int) -> RoomSeatDataScript:
+	if state == null or player_id <= 0:
+		return null
+	for seat: RoomSeatDataScript in state.seats:
+		if seat != null and int(seat.player_id) == player_id:
+			return seat
+	return null
 ## 从房间移除指定成员的席位、观战位及昵称记录（房主不可移除）
 static func remove_user(state: RoomStateDataScript, user_id: int) -> StringName:
 	if state == null:

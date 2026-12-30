@@ -213,12 +213,12 @@ func apply_snapshot_silent(snapshot: Variant) -> bool:
 		var timer: GameTimer = GlobalRegistry.get_singleton(GlobalRegistry.TIMER_TYPE) as GameTimer
 		if timer != null:
 			timer.apply_snapshot_state(float(snapshot.timer_remaining), bool(snapshot.timer_paused), bool(snapshot.is_settling))
-	render_context.state_manager.apply_snapshot_meta(snapshot.responsive_player_ids, bool(snapshot.is_settling), snapshot.winner_team_ids, bool(snapshot.is_draw), int(snapshot.main_stage_index), StringName(snapshot.main_stage_name), int(snapshot.current_player_id))
+	render_context.state_manager.apply_snapshot_meta(snapshot.responsive_player_ids, bool(snapshot.is_settling), snapshot.winner_team_ids, snapshot.winner_player_ids, bool(snapshot.is_draw), int(snapshot.main_stage_index), StringName(snapshot.main_stage_name), int(snapshot.current_player_id))
 	var snapshot_transport: Transport = GlobalTransport.transport
 	if snapshot_transport != null and snapshot_transport.session_gateway != null and snapshot_transport.session_gateway.has_method(&"set_control_epoch"):
 		for seat_snap: Variant in snapshot.seats:
 			snapshot_transport.session_gateway.set_control_epoch(int(seat_snap.player_id), int(seat_snap.control_epoch))
-	render_context.silent_apply = false
+	render_context.refresh_after_snapshot_apply()
 	return true
 ## 静默重放单条增量：绕过 10 帧队列与入场/移动动画
 ## @side_effect
