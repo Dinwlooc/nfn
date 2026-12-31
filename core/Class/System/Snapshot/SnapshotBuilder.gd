@@ -15,7 +15,7 @@ static func build(system: Variant, viewer_user_id: int, explicit_viewer_player_i
 	var viewer_player_id: int = 0
 	var local_player_id: int = 0
 	if viewer_user_id > 0 and game_state.users != null and game_state.users.has(viewer_user_id):
-		var viewer_peer_id: int = int(game_state.users[viewer_user_id].peer_id)
+		var viewer_peer_id: int = GlobalTransport.security_manager.get_peer_id_by_user(viewer_user_id)
 		for player: Player in game_state.player_manager.players:
 			if viewer_peer_id > 0 and player.peer_id == viewer_peer_id:
 				viewer_player_id = player.get_id()

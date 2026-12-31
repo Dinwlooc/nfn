@@ -1,0 +1,30 @@
+name: 想法与交流
+description: 提出想法、疑问、使用反馈、批评或学习交流
+title: "[交流]: "
+labels: []
+body:
+  - type: markdown
+    attributes:
+      value: |
+        本表单仅为填写方便，按需填写即可，留空亦可；也欢迎用任意形式提交 Issue。
+        对项目现状、设计取向或取舍的批评同样欢迎，有助于改进项目与启发新的思路。
+  - type: textarea
+    id: context
+    attributes:
+      label: 背景
+      description: 你在什么场景下使用或阅读本项目。
+    validations:
+      required: false
+  - type: textarea
+    id: content
+    attributes:
+      label: 内容
+    validations:
+      required: false
+  - type: textarea
+    id: suggestions
+    attributes:
+      label: 建议
+      description: 可选。
+    validations:
+      required: false

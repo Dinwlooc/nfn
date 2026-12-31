@@ -1,0 +1,42 @@
+name: 缺陷报告
+description: 报告程序运行或文档中的问题
+title: "[缺陷]: "
+labels: []
+body:
+  - type: markdown
+    attributes:
+      value: |
+        本表单仅为填写方便，按需填写即可，留空亦可；也欢迎用任意形式提交 Issue。
+  - type: textarea
+    id: environment
+    attributes:
+      label: 环境
+      description: 操作系统、Godot 版本及与问题相关的其他配置。
+    validations:
+      required: false
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: 复现步骤
+    validations:
+      required: false
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期望结果
+    validations:
+      required: false
+  - type: textarea
+    id: actual
+    attributes:
+      label: 实际结果
+    validations:
+      required: false
+  - type: textarea
+    id: logs
+    attributes:
+      label: 日志
+      description: 相关日志，请去除密钥与隐私信息。
+      render: shell
+    validations:
+      required: false

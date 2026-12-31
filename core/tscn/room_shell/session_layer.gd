@@ -19,7 +19,6 @@ const RoomSeatDataScript: Script = preload("res://core/Class/Shared/RoomRules/Ro
 ## 开局命令脚本（预分配 player_id 静态入口）
 const GameStartCommandScript: Script = preload("res://core/Class/System/Command/ScheduleCommand/GameStartCommand.gd")
 ## 用户级属性协议数据脚本
-const UserPackScript: Script = preload("res://core/Class/Shared/RoomRules/UserPack.gd")
 ## 终局结果协议数据脚本
 const MatchResultDataScript: Script = preload("res://core/Class/Shared/RoomRules/MatchResultData.gd")
 ## 重建期增量缓冲上限（超出判 gap 并中止重建）
@@ -110,8 +109,6 @@ var last_ended_match_id: int = 0
 var _active_start_data: Variant = null
 ## 服务端维护的 peer_id → user_id（断线时反查成员）
 var _peer_user_ids: Dictionary[int, int] = {}
-## 当前房间成员的用户级属性包（user_id → UserPack；昵称唯一权威来源）
-var _user_packs: Dictionary[int, TransPack] = {}
 ## 自然终局结算播报后回房的等待秒数（夹具可调 0）
 var settle_display_seconds: float = 1.5
 ## 重建 MatchSlot 回调：由房间外壳提供，返回新建后的 RenderControl
@@ -140,11 +137,15 @@ func _enter_tree() -> void:
 	GlobalTransport.room_endpoint = self
 	if not GlobalTransport.transport.render_request_received.is_connected(_on_render_request_received):
 		GlobalTransport.transport.render_request_received.connect(_on_render_request_received)
+	if not GlobalTransport.transport.user_pack_received.is_connected(_on_user_pack_received):
+		GlobalTransport.transport.user_pack_received.connect(_on_user_pack_received)
 ## 兜底清理：节点离树时断开全部网络管理器信号并注销入口
 func _exit_tree() -> void:
 	_disconnect_network_signals()
 	if GlobalTransport.transport.render_request_received.is_connected(_on_render_request_received):
 		GlobalTransport.transport.render_request_received.disconnect(_on_render_request_received)
+	if GlobalTransport.transport.user_pack_received.is_connected(_on_user_pack_received):
+		GlobalTransport.transport.user_pack_received.disconnect(_on_user_pack_received)
 	if GlobalTransport.room_endpoint == self:
 		GlobalTransport.room_endpoint = null
 ## 当前进入模式（CREATE 房主 / JOIN 客户端）
@@ -162,18 +163,20 @@ func get_room_state() -> Variant:
 ## 读取指定用户的用户级属性包（未命中返回 null）
 ## @nullable_pure
 func get_user_pack(user_id: int) -> Variant:
-	return _user_packs.get(user_id, null)
+	if room_state != null and not RoomRulesScript.has_member(room_state, user_id):
+		return null
+	return GlobalTransport.transport.get_user_pack(user_id)
 ## 读取指定用户的权威昵称（未命中回落默认名）
 ## @pure
 func get_user_name(user_id: int) -> String:
-	var pack: Variant = _user_packs.get(user_id, null)
+	var pack: Variant = get_user_pack(user_id)
 	if pack != null and not String(pack.user_name).is_empty():
 		return String(pack.user_name)
 	return "Player%d" % user_id
 ## 指定用户是否在线（未命中返回 false）
 ## @pure
 func is_user_online(user_id: int) -> bool:
-	var pack: Variant = _user_packs.get(user_id, null)
+	var pack: Variant = get_user_pack(user_id)
 	if pack == null:
 		return false
 	return bool(pack.is_online)
@@ -232,16 +235,16 @@ func start_from_launch_context() -> void:
 	last_ended_match_id = 0
 	_active_start_data = null
 	_peer_user_ids.clear()
-	_user_packs.clear()
 	_self_viewer_player_id = -1
 	_pending_control_view_switch = false
 	var context: LaunchContext = GlobalRegistry.get_launch_context()
 	_mode = context.mode
 	var manager: NetworkManager = GlobalTransport.network_manager
-	_connect_signal(manager.session_established, _on_session_established)
+	var security: SecurityManager = GlobalTransport.security_manager
+	_connect_signal(security.session_established, _on_session_established)
 	if _mode == LaunchContext.Mode.CREATE:
-		_connect_signal(manager.peer_connected, _on_peer_connected)
-		_connect_signal(manager.peer_disconnected, _on_peer_disconnected)
+		_connect_signal(security.peer_bound, _on_peer_bound)
+		_connect_signal(security.peer_unbound, _on_peer_unbound)
 		_connect_signal(manager.connection_closed, _on_connection_closed)
 		if not GlobalTransport.start_server(context.server_port):
 			_emit_closed(&"server_start_failed")
@@ -256,10 +259,9 @@ func leave_room(reason: StringName = &"left") -> void:
 		return
 	_closing = true
 	_active_start_data = null
-	_user_packs.clear()
 	_disconnect_network_signals()
 	last_error_code = reason
-	GlobalTransport.network_manager.close()
+	GlobalTransport.transport.close()
 	room_closed.emit(reason)
 ## 把关闭原因码翻译为用户可见文案（含原因码）
 ## @pure
@@ -348,7 +350,7 @@ func switch_seat_controller(seat_index: int, controller_user_id: int, controller
 		return &"not_room_ready"
 	var new_peer_id: int = -1
 	if controller_kind != RoomSeatDataScript.ControllerKind.SERVER_AGENT and controller_user_id > 0:
-		new_peer_id = GlobalTransport.network_manager.get_peer_id_by_user(controller_user_id)
+		new_peer_id = GlobalTransport.security_manager.get_peer_id_by_user(controller_user_id)
 		if new_peer_id <= 0:
 			return &"controller_offline"
 	var error_code: StringName = RoomRulesScript.set_seat_controller(room_state, seat_index, controller_user_id, controller_kind)
@@ -375,7 +377,7 @@ func _try_notify_agent_hosting(owner_user_id: int, player_id: int) -> void:
 		return
 	if owner_user_id <= 0 or owner_user_id == int(room_state.host_user_id) or player_id <= 0:
 		return
-	var peer_id: int = GlobalTransport.network_manager.get_peer_id_by_user(owner_user_id)
+	var peer_id: int = GlobalTransport.security_manager.get_peer_id_by_user(owner_user_id)
 	if peer_id <= 0:
 		return
 	var notice: Variant = RoomNoticeDataScript.new()
@@ -670,7 +672,7 @@ func finish_match_rebuild() -> int:
 func handle_remote_room_request(data: PackedByteArray, sender_peer_id: int) -> void:
 	if _closing or _mode != LaunchContext.Mode.CREATE or room_state == null:
 		return
-	var sender_user_id: int = GlobalTransport.network_manager.get_user_id_by_peer(sender_peer_id)
+	var sender_user_id: int = GlobalTransport.security_manager.get_user_id_by_peer(sender_peer_id)
 	if sender_user_id <= 0:
 		return
 	var request: Variant = RoomProtocolSerializerScript.deserialize(data)
@@ -692,7 +694,6 @@ func handle_room_state(data: PackedByteArray) -> void:
 		return
 	room_state = state
 	_last_state_revision = revision
-	_prune_user_packs(state)
 	room_state_changed.emit(room_state)
 	_sync_viewer_player_id()
 ## 收到房间通知（错误/踢出）
@@ -704,18 +705,6 @@ func handle_room_notice(data: PackedByteArray) -> void:
 	if notice.get_class_name() != &"RoomNoticeData":
 		return
 	_deliver_notice(notice)
-## 客户端/房主收到用户级属性包广播：写入成员属性表并派发变化
-## @side_effect
-func handle_user_pack(data: PackedByteArray) -> void:
-	if _closing:
-		return
-	var pack: Variant = RoomProtocolSerializerScript.deserialize(data)
-	if pack == null or pack.get_class_name() != &"UserPack":
-		return
-	if int(pack.user_id) <= 0:
-		return
-	_user_packs[int(pack.user_id)] = pack
-	user_pack_changed.emit(pack)
 ## 客户端/房主收到服务器广播的终局结果：转为 MatchResult 并派发
 ## @side_effect
 func handle_match_result(data: PackedByteArray) -> void:
@@ -745,7 +734,7 @@ func _join_room(url: String) -> void:
 	_connect_signal(manager.connection_succeeded, _on_connection_succeeded)
 	_connect_signal(manager.connection_failed, _on_connection_failed)
 	_connect_signal(manager.connection_closed, _on_connection_closed)
-	if not manager.url_connect(url):
+	if not GlobalTransport.transport.connect_to(url):
 		_emit_closed(&"connect_failed")
 ## 统一失败/关闭出口：只发一次 room_closed，并记录用户可见错误
 ## @side_effect
@@ -754,7 +743,6 @@ func _emit_closed(reason: StringName) -> void:
 		return
 	_closing = true
 	_active_start_data = null
-	_user_packs.clear()
 	_clear_match_rebuild_state()
 	_disconnect_network_signals()
 	last_error_code = reason
@@ -766,21 +754,22 @@ func _on_session_established(user_id: int, is_local: bool) -> void:
 	if is_local:
 		self_user_id = user_id
 		if _mode == LaunchContext.Mode.CREATE:
-			var host_manager: NetworkManager = GlobalTransport.network_manager
-			var host_name: String = "Player%d" % user_id
-			if host_manager.users.has(user_id):
-				host_name = host_manager.users[user_id].name
+			var host_name: String = GlobalTransport.transport.get_user_name(user_id)
+			if host_name.is_empty():
+				host_name = "Player%d" % user_id
 			if room_state == null:
 				room_state = RoomRulesScript.build_default_state(user_id, host_name, 2)
 				_last_state_revision = int(room_state.state_revision)
-			_register_user_pack(user_id, host_name, true)
+			var host_pack: Variant = GlobalTransport.transport.get_user_pack(user_id)
+			if host_pack != null:
+				user_pack_changed.emit(host_pack)
 		return
 	if _mode != LaunchContext.Mode.CREATE or room_state == null:
 		return
-	var manager: NetworkManager = GlobalTransport.network_manager
-	var user_name: String = "Player%d" % user_id
-	if manager.users.has(user_id):
-		user_name = manager.users[user_id].name
+	var user_manager: UserManager = GlobalTransport.user_manager
+	var user_name: String = user_manager.get_user_name(user_id)
+	if user_name.is_empty():
+		user_name = "Player%d" % user_id
 	var active_match: bool = _active_start_data != null and match_id > 0
 	RoomRulesScript.join_user(room_state, user_id, user_name, active_match)
 	var state_broadcasted: bool = false
@@ -790,15 +779,17 @@ func _on_session_established(user_id: int, is_local: bool) -> void:
 			active_match_seat_reconnected.emit(user_id, hosted_seat_index)
 			state_broadcasted = _is_seat_controlled_by_owner(hosted_seat_index, user_id)
 		if hosted_seat_index < 0:
-			player_rebind_requested.emit(user_id, manager.get_peer_id_by_user(user_id))
+			player_rebind_requested.emit(user_id, GlobalTransport.security_manager.get_peer_id_by_user(user_id))
 		call_deferred(&"_send_match_start_to_user", user_id)
 	if not state_broadcasted:
 		_broadcast_state()
-	var existing_pack: Variant = _user_packs.get(user_id, null)
+	var existing_pack: Variant = GlobalTransport.transport.get_user_pack(user_id)
 	var authoritative_name: String = user_name
 	if existing_pack != null and not String(existing_pack.user_name).is_empty():
 		authoritative_name = String(existing_pack.user_name)
-	var pack: Variant = _register_user_pack(user_id, authoritative_name, true)
+	user_manager.ensure_known_user(user_id)
+	user_manager.set_user_name(user_id, authoritative_name)
+	var pack: Variant = GlobalTransport.transport.get_user_pack(user_id)
 	_broadcast_user_pack(pack)
 	call_deferred(&"_send_user_packs_to_user", user_id)
 
@@ -807,29 +798,25 @@ func _on_session_established(user_id: int, is_local: bool) -> void:
 func _send_match_start_to_user(user_id: int) -> void:
 	if _closing or _mode != LaunchContext.Mode.CREATE or _active_start_data == null:
 		return
-	var manager: NetworkManager = GlobalTransport.network_manager
-	var peer_id: int = manager.get_peer_id_by_user(user_id)
+	var peer_id: int = GlobalTransport.security_manager.get_peer_id_by_user(user_id)
 	if peer_id <= 1:
 		return
 	_active_start_data.needs_snapshot = true
 	var data: PackedByteArray = RoomProtocolSerializerScript.serialize(_active_start_data)
 	GlobalTransport.rpc_id(peer_id, &"receive_match_start", data)
-## 记录服务端 peer → user 映射
+## 对等体完成认证绑定：记录服务端 peer → user 映射
 ## @signal_listener
-func _on_peer_connected(peer_id: int) -> void:
-	var user_id: int = GlobalTransport.network_manager.get_user_id_by_peer(peer_id)
+func _on_peer_bound(peer_id: int, user_id: int) -> void:
 	if user_id <= 0:
 		return
 	_peer_user_ids[peer_id] = user_id
-## 对等体断开：移除成员并广播房间态
+## 对等体解除认证绑定：移除成员并广播房间态
 ## @signal_listener
-func _on_peer_disconnected(peer_id: int) -> void:
-	var user_id: int = _peer_user_ids.get(peer_id, 0)
+func _on_peer_unbound(peer_id: int, user_id: int) -> void:
 	_peer_user_ids.erase(peer_id)
 	if user_id <= 0 or _mode != LaunchContext.Mode.CREATE or room_state == null or _closing:
 		return
 	if not RoomRulesScript.has_member(room_state, user_id):
-		_user_packs.erase(user_id)
 		return
 	if user_id == int(room_state.host_user_id):
 		return
@@ -838,14 +825,12 @@ func _on_peer_disconnected(peer_id: int) -> void:
 		var error_code: StringName = RoomRulesScript.remove_user(room_state, user_id)
 		if error_code != &"":
 			return
-		_user_packs.erase(user_id)
 		_broadcast_state()
 		return
 	player_rebind_requested.emit(user_id, -1)
 	active_match_seat_disconnected.emit(user_id, seat_index)
-	if _user_packs.has(user_id):
-		var offline_pack: Variant = _register_user_pack(user_id, "", false)
-		_broadcast_user_pack(offline_pack)
+	var offline_pack: Variant = GlobalTransport.transport.get_user_pack(user_id)
+	_broadcast_user_pack(offline_pack)
 ## 加入连接与握手成功
 ## @signal_listener
 func _on_connection_succeeded() -> void:
@@ -888,7 +873,7 @@ func _process_request(sender_user_id: int, request: Variant) -> StringName:
 		return error_code
 	_broadcast_state()
 	if request.action == RoomRequestDataScript.SET_NICKNAME:
-		_broadcast_user_pack(_user_packs.get(sender_user_id, null))
+		_broadcast_user_pack(GlobalTransport.transport.get_user_pack(sender_user_id))
 	return &""
 ## 应用单条房间操作（除开局外）
 ## @side_effect
@@ -899,7 +884,6 @@ func _apply_action(sender_user_id: int, request: Variant) -> StringName:
 		RoomRequestDataScript.KICK:
 			var kick_error: StringName = RoomRulesScript.kick_user(room_state, sender_user_id, request.target_user_id)
 			if kick_error == &"":
-				_user_packs.erase(int(request.target_user_id))
 				_send_notice(request.target_user_id, &"kicked", &"kicked", "")
 			return kick_error
 		RoomRequestDataScript.SET_SEAT_COUNT:
@@ -941,7 +925,7 @@ func _process_take_over_ai_seat(sender_user_id: int, target_player_id: int) -> S
 		return &"not_seated"
 	if not bool(reclaim_eligibility_callback.call(target_player_id)):
 		return &"not_seated"
-	var new_peer_id: int = GlobalTransport.network_manager.get_peer_id_by_user(sender_user_id)
+	var new_peer_id: int = GlobalTransport.security_manager.get_peer_id_by_user(sender_user_id)
 	if new_peer_id <= 0:
 		return &"controller_offline"
 	var takeover_error: StringName = RoomRulesScript.take_over_ai_seat(room_state, sender_user_id, target_player_id)
@@ -1123,60 +1107,38 @@ func _clear_match_rebuild_state() -> void:
 	_rebuild_snapshot = null
 	_rebuild_buffer.clear()
 	_rebuild_buffer_seqs.clear()
-## 清空对端用户级属性包（会话关闭入口共用）
-## @side_effect
-func _clear_user_packs() -> void:
-	_user_packs.clear()
-## 登记或更新用户级属性包并本地派发变化信号（不广播）
-## @side_effect
-func _register_user_pack(user_id: int, user_name: String, is_online: bool) -> Variant:
-	var pack: Variant = _user_packs.get(user_id, null)
-	if pack == null:
-		pack = UserPackScript.new()
-		pack.user_id = user_id
-		_user_packs[user_id] = pack
-	if not user_name.is_empty():
-		pack.user_name = user_name
-	pack.is_online = is_online
+## 收到传输层 user-pack 通道的本地变化通知：转发给房间外壳
+## @signal_listener
+func _on_user_pack_received(pack: TransPack) -> void:
 	user_pack_changed.emit(pack)
-	return pack
-## 广播单个用户级属性包（本端变化信号由调用方派发）
+## 广播单个用户级属性包（经传输层 UserPack 通道；只允许服务器下发）
 ## @side_effect
 func _broadcast_user_pack(pack: Variant) -> void:
 	if pack == null or room_state == null:
 		return
-	var data: PackedByteArray = RoomProtocolSerializerScript.serialize(pack)
-	GlobalTransport.rpc_id(0, &"receive_user_pack", data)
-## 向指定用户补发当前全部成员的用户级属性包（握手应答后的延迟入口）
+	GlobalTransport.transport.send_user_pack(0, pack)
+## 向指定用户补发当前全部房间成员的用户级属性包（握手应答后的延迟入口）
 ## @side_effect
 func _send_user_packs_to_user(user_id: int) -> void:
 	if _closing or _mode != LaunchContext.Mode.CREATE or room_state == null:
 		return
 	if not RoomRulesScript.has_member(room_state, user_id):
 		return
-	var peer_id: int = GlobalTransport.network_manager.get_peer_id_by_user(user_id)
+	var peer_id: int = GlobalTransport.security_manager.get_peer_id_by_user(user_id)
 	if peer_id <= 1:
 		return
-	for pack: Variant in _user_packs.values():
-		var data: PackedByteArray = RoomProtocolSerializerScript.serialize(pack)
-		GlobalTransport.rpc_id(peer_id, &"receive_user_pack", data)
-## 同步昵称到传输层用户表与权威用户级属性包（不广播房间态）
+	var member_ids: Array[int] = []
+	for raw_user_id: int in GlobalTransport.user_manager.users.keys():
+		if RoomRulesScript.has_member(room_state, raw_user_id):
+			member_ids.append(raw_user_id)
+	for member_id: int in member_ids:
+		var pack: Variant = GlobalTransport.transport.get_user_pack(member_id)
+		if pack != null:
+			GlobalTransport.transport.send_user_pack(peer_id, pack)
+## 同步昵称到用户管理器（昵称唯一权威；不广播房间态）
 ## @side_effect
 func _apply_nickname(user_id: int, nickname: String) -> void:
-	var trimmed: String = nickname.strip_edges()
-	GlobalTransport.network_manager.set_user_name(user_id, trimmed)
-	var existing_pack: Variant = _user_packs.get(user_id, null)
-	var is_online: bool = bool(existing_pack.is_online) if existing_pack != null else GlobalTransport.network_manager.get_peer_id_by_user(user_id) > 0
-	_register_user_pack(user_id, trimmed, is_online)
-## 清理已不在房间成员集合中的用户级属性包
-## @side_effect
-func _prune_user_packs(state: Variant) -> void:
-	var stale_ids: Array[int] = []
-	for user_id: int in _user_packs.keys():
-		if not RoomRulesScript.has_member(state, user_id):
-			stale_ids.append(user_id)
-	for user_id: int in stale_ids:
-		_user_packs.erase(user_id)
+	GlobalTransport.user_manager.set_user_name(user_id, nickname.strip_edges())
 ## 广播房间态：修订号递增，先登记本地已见修订避免重复派发
 ## @side_effect
 func _broadcast_state() -> void:
@@ -1200,7 +1162,7 @@ func _send_notice(target_user_id: int, kind: StringName, error_code: StringName,
 	if target_user_id == self_user_id:
 		_deliver_notice(notice)
 		return
-	var peer_id: int = GlobalTransport.network_manager.get_peer_id_by_user(target_user_id)
+	var peer_id: int = GlobalTransport.security_manager.get_peer_id_by_user(target_user_id)
 	if peer_id <= 0:
 		return
 	var data: PackedByteArray = RoomProtocolSerializerScript.serialize(notice)
@@ -1226,11 +1188,10 @@ func _close_by_kick() -> void:
 	if _closing:
 		return
 	_closing = true
-	_user_packs.clear()
 	_disconnect_network_signals()
 	last_error_code = &"kicked"
 	last_error_text = describe_reason(&"kicked")
-	GlobalTransport.network_manager.close()
+	GlobalTransport.transport.close()
 	room_closed.emit(&"kicked")
 ## 成对连接网络管理器信号
 ## @side_effect
@@ -1241,14 +1202,16 @@ func _connect_signal(signal_ref: Signal, callback: Callable) -> void:
 ## @side_effect
 func _disconnect_network_signals() -> void:
 	var manager: NetworkManager = GlobalTransport.network_manager
+	var security: SecurityManager = GlobalTransport.security_manager
+	if security != null:
+		if security.session_established.is_connected(_on_session_established):
+			security.session_established.disconnect(_on_session_established)
+		if security.peer_bound.is_connected(_on_peer_bound):
+			security.peer_bound.disconnect(_on_peer_bound)
+		if security.peer_unbound.is_connected(_on_peer_unbound):
+			security.peer_unbound.disconnect(_on_peer_unbound)
 	if manager == null:
 		return
-	if manager.session_established.is_connected(_on_session_established):
-		manager.session_established.disconnect(_on_session_established)
-	if manager.peer_connected.is_connected(_on_peer_connected):
-		manager.peer_connected.disconnect(_on_peer_connected)
-	if manager.peer_disconnected.is_connected(_on_peer_disconnected):
-		manager.peer_disconnected.disconnect(_on_peer_disconnected)
 	if manager.connection_succeeded.is_connected(_on_connection_succeeded):
 		manager.connection_succeeded.disconnect(_on_connection_succeeded)
 	if manager.connection_failed.is_connected(_on_connection_failed):

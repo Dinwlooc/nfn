@@ -62,9 +62,9 @@ static func resolve_owner_peer_id(player: Player) -> int:
 	var manager: NetworkManager = GlobalTransport.network_manager
 	if manager == null or manager.connection_state != NetworkManager.ConnectionState.CONNECTED:
 		return player.peer_id
-	for user: User in manager.users.values():
-		if user != null and user.peer_id == player.peer_id:
-			return player.peer_id
+	var security: SecurityManager = GlobalTransport.security_manager
+	if security != null and security.get_user_id_by_peer(player.peer_id) > 0:
+		return player.peer_id
 	return -1
 
 ## 解析增量视角身份为 player id：Player 实例传 player_manager 时须与在座实例同一，否则按观战 0；整数按原 player id
@@ -296,6 +296,9 @@ static func _send_public_leave_handoffs(target_area_name: StringName, target_are
 	var manager: NetworkManager = GlobalTransport.network_manager
 	if manager == null:
 		return
+	var security: SecurityManager = GlobalTransport.security_manager
+	if security == null:
+		return
 	var stripped_items: Array[ItemPack] = []
 	for item_pack: ItemPack in new_items:
 		if item_pack == null:
@@ -311,14 +314,14 @@ static func _send_public_leave_handoffs(target_area_name: StringName, target_are
 	if stripped_items.is_empty():
 		return
 	var sent_peers: Dictionary[int, bool] = {}
-	for user: User in manager.users.values():
-		if user == null or user.peer_id <= 0 or user.peer_id == owner_peer_id:
+	for peer_id: int in security.get_authenticated_peer_ids():
+		if peer_id <= 0 or peer_id == owner_peer_id:
 			continue
-		if sent_peers.has(user.peer_id):
+		if sent_peers.has(peer_id):
 			continue
-		sent_peers[user.peer_id] = true
+		sent_peers[peer_id] = true
 		var handoff_request: RenderRequest.ItemRemoveSet = RenderRequest.ItemRemoveSet.new(target_area_name, stripped_items, target_area_player_id)
-		GlobalTransport.send_render_request(user.peer_id, handoff_request)
+		GlobalTransport.send_render_request(peer_id, handoff_request)
 
 ## 发送宿主 Buff 从属更新：按宿主所在区域可见性三档路由（PUBLIC 广播、PRIVATE 单播属主、INVISIBLE 仅 CLEAR 广播）
 static func send_buff_update(game_state: GameState, host_item: Item) -> void:

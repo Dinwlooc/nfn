@@ -1150,7 +1150,7 @@ func _on_snapshot_command_requested() -> void:
 ## 序列化快照并单播给目标用户所在 peer（协议负载编码失败则放弃）
 ## @side_effect
 func _send_match_snapshot(user_id: int, snapshot: Variant) -> void:
-	var peer_id: int = GlobalTransport.network_manager.get_peer_id_by_user(user_id)
+	var peer_id: int = GlobalTransport.security_manager.get_peer_id_by_user(user_id)
 	if peer_id <= 1:
 		return
 	var payload: PackedByteArray = SnapshotSerializerScript.serialize(snapshot)

@@ -50,11 +50,11 @@ func _ready() -> void:
 	game_state.load_cards()
 	if not GlobalConsole.c_close.is_connected(signal_disconnect_test):
 		GlobalConsole.c_close.connect(signal_disconnect_test)
-	game_state.users = transport.network_manager.users
+	game_state.users = transport.user_manager.users
 	transport.session_gateway = operation_handler.session_gateway
-	operation_handler.resolve_user_id = transport.network_manager.get_user_id_by_peer
-	if not transport.network_manager.session_established.is_connected(_on_session_established):
-		transport.network_manager.session_established.connect(_on_session_established)
+	operation_handler.resolve_user_id = transport.security_manager.get_user_id_by_peer
+	if not transport.security_manager.session_established.is_connected(_on_session_established):
+		transport.security_manager.session_established.connect(_on_session_established)
 	if not game_state.all_commands_completed.is_connected(_on_all_commands_completed_snapshots):
 		game_state.all_commands_completed.connect(_on_all_commands_completed_snapshots)
 ## 会话建立回调：清除该用户的客户端序号记录，允许重连/新会话从 1 重新计数
@@ -65,8 +65,8 @@ func _on_session_established(user_id: int, _is_local: bool) -> void:
 func _exit_tree() -> void:
 	trigger_manager.clear()
 	signal_disconnect_test()
-	if transport.network_manager.session_established.is_connected(_on_session_established):
-		transport.network_manager.session_established.disconnect(_on_session_established)
+	if transport.security_manager.session_established.is_connected(_on_session_established):
+		transport.security_manager.session_established.disconnect(_on_session_established)
 	if game_state.all_commands_completed.is_connected(_on_all_commands_completed_snapshots):
 		game_state.all_commands_completed.disconnect(_on_all_commands_completed_snapshots)
 	if game_state.all_commands_completed.is_connected(_on_all_commands_completed_victory):

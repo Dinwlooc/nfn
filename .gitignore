@@ -2,6 +2,7 @@
 .*
 !/.gitignore
 !/.gitattributes
+!/.github/
 
 # Godot-specific ignores
 .import/

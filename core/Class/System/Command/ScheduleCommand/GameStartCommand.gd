@@ -47,9 +47,10 @@ static func do_init_setup(game_state: GameState, members_overriding: Array = [])
 	if not members_overriding.is_empty():
 		_do_init_from_members(game_state, members_overriding)
 		return
-	for user in game_state.users.values():
-		game_state.player_manager.add_player(user.peer_id)
-	if not game_state.users:
+	var online_peers: Array[int] = GlobalTransport.security_manager.get_authenticated_peer_ids()
+	for peer_id: int in online_peers:
+		game_state.player_manager.add_player(peer_id)
+	if online_peers.is_empty():
 		game_state.player_manager.add_player(1)
 	game_state.player_manager.ensure_min_players(2)
 	record_participant_team_ids(game_state)
@@ -139,7 +140,7 @@ static func _do_init_from_members(game_state: GameState, members: Array) -> void
 		var controller_kind: int = int(raw_member.controller_kind)
 		var peer_id: int = -1
 		if controller_user_id > 0 and controller_kind != 2:
-			peer_id = GlobalTransport.network_manager.get_peer_id_by_user(controller_user_id)
+			peer_id = GlobalTransport.security_manager.get_peer_id_by_user(controller_user_id)
 			if peer_id <= 0:
 				peer_id = -1
 		var member_player_id: int = int(raw_member.player_id)

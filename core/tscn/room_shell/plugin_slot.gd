@@ -51,9 +51,9 @@ var _egg_scheduler: Variant = EggThrowSchedulerScript.new()
 func _enter_tree() -> void:
 	if _egg_scheduler != null and not _egg_scheduler.batch_ready.is_connected(_on_egg_scheduler_batch_ready):
 		_egg_scheduler.batch_ready.connect(_on_egg_scheduler_batch_ready)
-	var manager: NetworkManager = GlobalTransport.network_manager
-	if manager != null and not manager.session_established.is_connected(_on_session_established):
-		manager.session_established.connect(_on_session_established)
+	var security: SecurityManager = GlobalTransport.security_manager
+	if security != null and not security.session_established.is_connected(_on_session_established):
+		security.session_established.connect(_on_session_established)
 	var session: Node = GlobalTransport.room_endpoint
 	if session != null and session.has_signal("room_closed") and not session.room_closed.is_connected(_on_room_closed):
 		session.room_closed.connect(_on_room_closed)
@@ -61,9 +61,9 @@ func _enter_tree() -> void:
 ## 退出场景树：断开会话信号
 ## @signal_listener
 func _exit_tree() -> void:
-	var manager: NetworkManager = GlobalTransport.network_manager
-	if manager != null and manager.session_established.is_connected(_on_session_established):
-		manager.session_established.disconnect(_on_session_established)
+	var security: SecurityManager = GlobalTransport.security_manager
+	if security != null and security.session_established.is_connected(_on_session_established):
+		security.session_established.disconnect(_on_session_established)
 	if _session_layer != null and is_instance_valid(_session_layer) and _session_layer.room_closed.is_connected(_on_room_closed):
 		_session_layer.room_closed.disconnect(_on_room_closed)
 	_session_layer = null
@@ -114,8 +114,7 @@ func get_egg_scheduler() -> Variant:
 func handle_remote_plugin_message(data: PackedByteArray, sender_peer_id: int) -> StringName:
 	if not _is_local_host():
 		return &"not_host"
-	var manager: NetworkManager = GlobalTransport.network_manager
-	var sender_user_id: int = manager.get_user_id_by_peer(sender_peer_id)
+	var sender_user_id: int = GlobalTransport.security_manager.get_user_id_by_peer(sender_peer_id)
 	if sender_user_id <= 0:
 		return &"unknown_sender"
 	if not is_room_member(sender_user_id):
@@ -167,7 +166,7 @@ func is_room_member(user_id: int) -> bool:
 		return false
 	var session: Node = GlobalTransport.room_endpoint
 	if session == null or not session.has_method("get_room_state"):
-		return GlobalTransport.network_manager.users.has(user_id)
+		return GlobalTransport.user_manager.is_user_online(user_id)
 	var state: Variant = session.get_room_state()
 	if state == null:
 		return user_id == 1
@@ -188,10 +187,7 @@ func is_user_online(user_id: int) -> bool:
 		return false
 	if user_id == 1:
 		return true
-	var manager: NetworkManager = GlobalTransport.network_manager
-	if not manager.users.has(user_id):
-		return false
-	return manager.get_peer_id_by_user(user_id) > 0
+	return GlobalTransport.security_manager.get_peer_id_by_user(user_id) > 0
 
 ## 读取当前房间全部成员用户 id 副本（含观战者，供外壳解析砸蛋目标）
 ## @pure
@@ -316,8 +312,7 @@ func _deliver(dispatch_kind: StringName, recipient_user_id: int, data: PackedByt
 	if _delivery_dispatcher.is_valid():
 		_delivery_dispatcher.call(dispatch_kind, recipient_user_id, data)
 		return
-	var manager: NetworkManager = GlobalTransport.network_manager
-	var peer_id: int = manager.get_peer_id_by_user(recipient_user_id)
+	var peer_id: int = GlobalTransport.security_manager.get_peer_id_by_user(recipient_user_id)
 	if peer_id <= 1:
 		if dispatch_kind == &"message":
 			var local_message: Variant = PluginMessageScript.decode(data)
