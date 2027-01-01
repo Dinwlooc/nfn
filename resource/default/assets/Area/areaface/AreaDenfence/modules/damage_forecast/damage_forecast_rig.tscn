@@ -1,0 +1,66 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://resource/default/assets/Area/areaface/AreaDenfence/modules/damage_forecast/damage_forecast_rig.gd" id="1_rig"]
+[ext_resource type="Texture2D" uid="uid://walj584i55jb" path="res://resource/default/assets/Area/areaface/AreaDenfence/icon_pack/sword.svg" id="2_sword"]
+
+[node name="DamageRig" type="Control"]
+custom_minimum_size = Vector2(140, 36)
+layout_mode = 3
+anchors_preset = 0
+offset_right = 140.0
+offset_bottom = 36.0
+pivot_offset = Vector2(70, 18)
+mouse_filter = 1
+script = ExtResource("1_rig")
+
+[node name="HealthSword" type="TextureRect" parent="."]
+modulate = Color(1, 0.22, 0.18, 1)
+layout_mode = 0
+offset_left = 4.0
+offset_top = 5.0
+offset_right = 30.0
+offset_bottom = 31.0
+mouse_filter = 2
+texture = ExtResource("2_sword")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="HealthNumber" type="Label" parent="."]
+layout_mode = 0
+offset_left = 32.0
+offset_top = 2.0
+offset_right = 66.0
+offset_bottom = 34.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 0.85)
+theme_override_constants/outline_size = 2
+theme_override_font_sizes/font_size = 17
+text = "0"
+vertical_alignment = 1
+
+[node name="MentalSword" type="TextureRect" parent="."]
+modulate = Color(0.18, 0.88, 1, 1)
+layout_mode = 0
+offset_left = 74.0
+offset_top = 5.0
+offset_right = 100.0
+offset_bottom = 31.0
+mouse_filter = 2
+texture = ExtResource("2_sword")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="MentalNumber" type="Label" parent="."]
+layout_mode = 0
+offset_left = 102.0
+offset_top = 2.0
+offset_right = 136.0
+offset_bottom = 34.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 0.85)
+theme_override_constants/outline_size = 2
+theme_override_font_sizes/font_size = 17
+text = "0"
+vertical_alignment = 1

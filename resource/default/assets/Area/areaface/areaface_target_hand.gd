@@ -4,6 +4,8 @@ extends AreaFace
 #==vars==
 ## 目标全局位置（动画终点）
 var target_global_position: Vector2
+## 并发布局移动补间（显式数组槽，供确定性夹具步进）
+var _move_tweens: Array[Tween] = []
 
 #==consts==
 ## 移动动画时长
@@ -45,8 +47,17 @@ func _disconnect_from_area(target_area: RenderArea) -> void:
 ## @atomic
 func tween_move_in(item: RenderItem) -> void:
 	var tween: Tween = create_tween()
+	_move_tweens.append(tween)
+	tween.finished.connect(_on_move_tween_finished)
 	do_move_in(tween, item, position)
 	tween.chain().tween_callback(func() -> void: _on_move_finished(item))
+## 补间结束：清理数组槽中已结束或失效的补间引用
+## @internal
+func _on_move_tween_finished() -> void:
+	for i in range(_move_tweens.size() - 1, -1, -1):
+		var tracked: Tween = _move_tweens[i]
+		if tracked == null or not tracked.is_valid() or not tracked.is_running():
+			_move_tweens.remove_at(i)
 ## 移入装配：单卡位移到目标。
 ## @atomic
 static func do_move_in(tween: Tween, item: RenderItem, target_position_overriding: Vector2) -> void:

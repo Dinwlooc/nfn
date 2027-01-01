@@ -58,9 +58,11 @@ func process() -> void:
 func get_action_sequence() -> int:
 	return _action_sequence
 
-## 添加新命令到堆栈
+## 添加新命令到堆栈（终局 SETTLING 后拒绝入队，停机命令栈）
 ## @internal @emitter
 func queue_behavior(event: BehaviorCommand) -> void:
+	if game_state != null and game_state.match_result != null:
+		return
 	event.companion_command_requested.connect(_on_companion_command_requested)
 	behavior_stack.push_back(event)
 	command_pushed.emit(event)

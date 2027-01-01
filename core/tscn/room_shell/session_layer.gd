@@ -21,8 +21,14 @@ const GameStartCommandScript: Script = preload("res://core/Class/System/Command/
 ## 用户级属性协议数据脚本
 ## 终局结果协议数据脚本
 const MatchResultDataScript: Script = preload("res://core/Class/Shared/RoomRules/MatchResultData.gd")
+## 牌库存储脚本（房主席唯一实例）
+const DeckStoreScript: Script = preload("res://core/Class/Shared/Deck/DeckStore.gd")
+## 牌库文本临时补发协议数据脚本
+const DeckTextDataScript: Script = preload("res://core/Class/Shared/RoomRules/DeckTextData.gd")
 ## 重建期增量缓冲上限（超出判 gap 并中止重建）
 const REBUILD_BUFFER_LIMIT: int = 256
+## 单次文本补发请求允许的最大卡键数
+const MAX_DECK_TEXT_REQUEST_KEYS: int = 128
 ## 服务端托管通知类型：原主客户端据此启用本地 AI 并自动取消服务端托管
 const NOTICE_KIND_AGENT_HOSTING_STARTED: StringName = &"agent_hosting_started"
 
@@ -80,11 +86,17 @@ signal agent_hosting_notified()
 ## 服务端已向在线远端原主派发 AI 托管通知（携带真实序列化载荷，供夹具与观测）
 ## @emitter
 signal agent_hosting_notice_sent(user_id: int, payload: PackedByteArray)
+## 收到牌库文本临时补发（卡名/描述，纯文本，仅会话内存缓存）
+signal deck_text_received(data: Variant)
 
 ## 当前进入模式
 var _mode: LaunchContext.Mode = LaunchContext.Mode.CREATE
 ## 是否已进入关闭流程（防重入/重复发信号）
 var _closing: bool = false
+## 待冲刷的延迟发送队列
+var _pending_sends: Array[Callable] = []
+## 是否已安排延迟发送冲刷
+var _send_flush_scheduled: bool = false
 ## 最近一次关闭/错误原因码
 var last_error_code: StringName = &""
 ## 最近一次用户可见错误文案（含原因码）
@@ -131,6 +143,18 @@ var _rebuild_snapshot: Variant = null
 var _rebuild_buffer: Array[RenderRequest] = []
 ## 重建期已缓存增量的 render_seq 集合（去重）
 var _rebuild_buffer_seqs: Dictionary[int, bool] = {}
+## 服务端牌库存储（房主席唯一实例）
+var _deck_store: Variant = null
+## 牌库目录刷新重入保护
+var _refreshing_deck_catalog: bool = false
+## 会话内卡牌名缓存（按卡键合并，仅内存，不落盘）
+var _deck_text_names: Dictionary[StringName, String] = {}
+## 会话内卡牌描述缓存（按卡键合并，仅内存，不落盘）
+var _deck_text_descriptions: Dictionary[StringName, String] = {}
+## 最近一次收到的牌库文本补发包
+var last_deck_text: Variant = null
+## 服务端已登记卡牌模板键提供者（测试接缝；无效时读 GlobalConfig 资源包 [cards]）
+var deck_card_keys_provider: Callable = Callable()
 
 ## 注册为房间 RPC 入口
 func _enter_tree() -> void:
@@ -139,9 +163,18 @@ func _enter_tree() -> void:
 		GlobalTransport.transport.render_request_received.connect(_on_render_request_received)
 	if not GlobalTransport.transport.user_pack_received.is_connected(_on_user_pack_received):
 		GlobalTransport.transport.user_pack_received.connect(_on_user_pack_received)
+	if not GlobalConfig.config_tables_reloaded.is_connected(_on_global_resources_reloaded):
+		GlobalConfig.config_tables_reloaded.connect(_on_global_resources_reloaded)
+	if not GlobalConfig.resource_packs_reloaded.is_connected(_on_global_resources_reloaded):
+		GlobalConfig.resource_packs_reloaded.connect(_on_global_resources_reloaded)
 ## 兜底清理：节点离树时断开全部网络管理器信号并注销入口
 func _exit_tree() -> void:
 	_disconnect_network_signals()
+	if GlobalConfig.config_tables_reloaded.is_connected(_on_global_resources_reloaded):
+		GlobalConfig.config_tables_reloaded.disconnect(_on_global_resources_reloaded)
+	if GlobalConfig.resource_packs_reloaded.is_connected(_on_global_resources_reloaded):
+		GlobalConfig.resource_packs_reloaded.disconnect(_on_global_resources_reloaded)
+	_clear_deck_text_cache()
 	if GlobalTransport.transport.render_request_received.is_connected(_on_render_request_received):
 		GlobalTransport.transport.render_request_received.disconnect(_on_render_request_received)
 	if GlobalTransport.transport.user_pack_received.is_connected(_on_user_pack_received):
@@ -237,6 +270,9 @@ func start_from_launch_context() -> void:
 	_peer_user_ids.clear()
 	_self_viewer_player_id = -1
 	_pending_control_view_switch = false
+	_deck_store = null
+	_refreshing_deck_catalog = false
+	_clear_deck_text_cache()
 	var context: LaunchContext = GlobalRegistry.get_launch_context()
 	_mode = context.mode
 	var manager: NetworkManager = GlobalTransport.network_manager
@@ -246,6 +282,10 @@ func start_from_launch_context() -> void:
 		_connect_signal(security.peer_bound, _on_peer_bound)
 		_connect_signal(security.peer_unbound, _on_peer_unbound)
 		_connect_signal(manager.connection_closed, _on_connection_closed)
+		var cards_error: StringName = _precheck_server_cards()
+		if cards_error != &"":
+			_emit_closed(cards_error)
+			return
 		if not GlobalTransport.start_server(context.server_port):
 			_emit_closed(&"server_start_failed")
 			return
@@ -259,6 +299,7 @@ func leave_room(reason: StringName = &"left") -> void:
 		return
 	_closing = true
 	_active_start_data = null
+	_clear_deck_text_cache()
 	_disconnect_network_signals()
 	last_error_code = reason
 	GlobalTransport.transport.close()
@@ -269,6 +310,8 @@ static func describe_reason(reason: StringName) -> String:
 	match reason:
 		&"server_start_failed":
 			return "无法创建房间：服务器启动失败（server_start_failed）"
+		&"server_cards_missing":
+			return "无法创建房间：服务端缺少卡牌模板资源（server_cards_missing）"
 		&"connect_failed":
 			return "无法连接服务器（connect_failed）"
 		&"version_mismatch":
@@ -293,6 +336,16 @@ static func describe_request_error(code: StringName) -> String:
 	match code:
 		&"not_host":
 			return "只有房主可以执行该操作（not_host）"
+		&"not_member":
+			return "当前用户不在房间成员列表（not_member）"
+		&"match_active":
+			return "对局进行中不能执行该操作（match_active）"
+		&"deck_catalog_loading":
+			return "牌库目录正在载入，请稍后再试（deck_catalog_loading）"
+		&"deck_catalog_unavailable":
+			return "没有可用的牌库（deck_catalog_unavailable）"
+		&"server_cards_missing":
+			return "服务端缺少卡牌模板资源，无法开局（server_cards_missing）"
 		&"not_in_match":
 			return "当前不在对局中（not_in_match）"
 		&"not_ready":
@@ -559,6 +612,7 @@ func finish_match_victory(result: MatchResult) -> void:
 	data.winner_player_ids = result.winner_player_ids.duplicate()
 	data.is_draw = result.is_draw
 	GlobalTransport.rpc_id(0, &"receive_match_result", RoomProtocolSerializerScript.serialize(data))
+	_stop_local_match_timer()
 	match_result_received.emit(result)
 	_finish_match_after_settling()
 ## 结算播报等待后结束对局并广播：清局态、回写结束水位、重置准备并通知回房
@@ -574,6 +628,16 @@ func _finish_match_after_settling() -> void:
 	RoomRulesScript.reset_ready_for_new_round(room_state)
 	_broadcast_state()
 	match_ended.emit(ended_id)
+## 停止本端渲染计时器并置暂停（幂等；终局结果到达时用，不发同步 RPC，避免双端互触发）
+## @side_effect
+func _stop_local_match_timer() -> void:
+	if not GlobalRegistry.has_singleton(GlobalRegistry.TIMER_TYPE):
+		return
+	var timer: GameTimer = GlobalRegistry.get_singleton(GlobalRegistry.TIMER_TYPE) as GameTimer
+	if timer == null:
+		return
+	timer.stop()
+	timer.paused = true
 ## 请求房主正式开局（seed_value 为 0 时由服务端随机取种子）
 func request_start_match(seed_value: int = 0) -> StringName:
 	var request: Variant = RoomRequestDataScript.new()
@@ -591,6 +655,25 @@ func request_reclaim_control() -> StringName:
 	var request: Variant = RoomRequestDataScript.new()
 	request.action = RoomRequestDataScript.RECLAIM_CONTROL
 	return submit_request(request)
+## 请求服务端重新扫盘刷新牌库目录（仅房主、非对局中）
+func request_rescan_deck_catalog() -> StringName:
+	var request: Variant = RoomRequestDataScript.new()
+	request.action = RoomRequestDataScript.RESCAN_DECK_CATALOG
+	return submit_request(request)
+## 请求服务端临时补发卡牌文本（卡名/描述纯文本，仅会话内存缓存）
+func request_deck_text(card_keys: PackedStringArray) -> StringName:
+	var request: Variant = RoomRequestDataScript.new()
+	request.action = RoomRequestDataScript.REQUEST_DECK_TEXT
+	request.card_keys = card_keys
+	return submit_request(request)
+## 取本会话缓存的卡牌名（无缓存返回空串）
+## @pure
+func get_deck_text_name(card_key: StringName) -> String:
+	return _deck_text_names.get(card_key, "")
+## 取本会话缓存的卡牌描述（无缓存返回空串）
+## @pure
+func get_deck_text_description(card_key: StringName) -> String:
+	return _deck_text_descriptions.get(card_key, "")
 ## 开始静默重建期：清空缓冲与快照记录，期间渲染包不转发
 ## @side_effect
 func begin_match_rebuild() -> void:
@@ -705,6 +788,15 @@ func handle_room_notice(data: PackedByteArray) -> void:
 	if notice.get_class_name() != &"RoomNoticeData":
 		return
 	_deliver_notice(notice)
+## 收到服务器单播的牌库文本临时补发
+## @side_effect
+func handle_deck_text(data: PackedByteArray) -> void:
+	var deck_text: Variant = RoomProtocolSerializerScript.deserialize(data)
+	if deck_text == null:
+		return
+	if deck_text.get_class_name() != &"DeckTextData":
+		return
+	_deliver_deck_text(deck_text)
 ## 客户端/房主收到服务器广播的终局结果：转为 MatchResult 并派发
 ## @side_effect
 func handle_match_result(data: PackedByteArray) -> void:
@@ -717,6 +809,7 @@ func handle_match_result(data: PackedByteArray) -> void:
 	result.winner_team_ids = pack.winner_team_ids.duplicate()
 	result.winner_player_ids = pack.winner_player_ids.duplicate()
 	result.is_draw = bool(pack.is_draw)
+	_stop_local_match_timer()
 	match_result_received.emit(result)
 ## 收到正式开局数据
 ## @side_effect
@@ -743,6 +836,7 @@ func _emit_closed(reason: StringName) -> void:
 		return
 	_closing = true
 	_active_start_data = null
+	_clear_deck_text_cache()
 	_clear_match_rebuild_state()
 	_disconnect_network_signals()
 	last_error_code = reason
@@ -760,6 +854,7 @@ func _on_session_established(user_id: int, is_local: bool) -> void:
 			if room_state == null:
 				room_state = RoomRulesScript.build_default_state(user_id, host_name, 2)
 				_last_state_revision = int(room_state.state_revision)
+			_initialize_deck_catalog()
 			var host_pack: Variant = GlobalTransport.transport.get_user_pack(user_id)
 			if host_pack != null:
 				user_pack_changed.emit(host_pack)
@@ -780,7 +875,7 @@ func _on_session_established(user_id: int, is_local: bool) -> void:
 			state_broadcasted = _is_seat_controlled_by_owner(hosted_seat_index, user_id)
 		if hosted_seat_index < 0:
 			player_rebind_requested.emit(user_id, GlobalTransport.security_manager.get_peer_id_by_user(user_id))
-		call_deferred(&"_send_match_start_to_user", user_id)
+		_queue_deferred_send(_send_match_start_to_user.bind(user_id))
 	if not state_broadcasted:
 		_broadcast_state()
 	var existing_pack: Variant = GlobalTransport.transport.get_user_pack(user_id)
@@ -791,8 +886,22 @@ func _on_session_established(user_id: int, is_local: bool) -> void:
 	user_manager.set_user_name(user_id, authoritative_name)
 	var pack: Variant = GlobalTransport.transport.get_user_pack(user_id)
 	_broadcast_user_pack(pack)
-	call_deferred(&"_send_user_packs_to_user", user_id)
+	_queue_deferred_send(_send_user_packs_to_user.bind(user_id))
 
+## 立即冲刷待发送队列（FIFO、冲刷内新入队继续处理；默认延迟路径保留）
+## @side_effect
+func flush_deferred_sends() -> void:
+	_send_flush_scheduled = false
+	while not _pending_sends.is_empty():
+		var action: Callable = _pending_sends.pop_front()
+		action.call()
+## 登记延迟发送并保证只安排一次延迟冲刷
+## @internal
+func _queue_deferred_send(action: Callable) -> void:
+	_pending_sends.append(action)
+	if not _send_flush_scheduled:
+		_send_flush_scheduled = true
+		flush_deferred_sends.call_deferred()
 ## 向对局中重连/中途加入的用户补发当前 MatchStartData（在 ack 与 room_state 之后延迟执行）
 ## @side_effect
 func _send_match_start_to_user(user_id: int) -> void:
@@ -855,6 +964,16 @@ func _process_request(sender_user_id: int, request: Variant) -> StringName:
 	if request.action == RoomRequestDataScript.REQUEST_SNAPSHOT:
 		snapshot_requested.emit(sender_user_id)
 		return &""
+	if request.action == RoomRequestDataScript.RESCAN_DECK_CATALOG:
+		var rescan_error: StringName = _process_rescan_deck_catalog(sender_user_id)
+		if rescan_error != &"":
+			_send_notice(sender_user_id, &"request_result", rescan_error, &"")
+		return rescan_error
+	if request.action == RoomRequestDataScript.REQUEST_DECK_TEXT:
+		var text_error: StringName = _process_request_deck_text(sender_user_id, request)
+		if text_error != &"":
+			_send_notice(sender_user_id, &"request_result", text_error, &"")
+		return text_error
 	if request.action == RoomRequestDataScript.START_MATCH:
 		return _process_start_match(sender_user_id, request)
 	if request.action == RoomRequestDataScript.RECLAIM_CONTROL:
@@ -982,6 +1101,13 @@ func _process_start_match(sender_user_id: int, request: Variant) -> StringName:
 	if sender_user_id != int(room_state.host_user_id):
 		_send_notice(sender_user_id, &"request_result", &"not_host", "")
 		return &"not_host"
+	if bool(room_state.deck_catalog_loading):
+		_send_notice(sender_user_id, &"request_result", &"deck_catalog_loading", "")
+		return &"deck_catalog_loading"
+	var resource_error: StringName = _self_check_server_resources_for_start()
+	if resource_error != &"":
+		_send_notice(sender_user_id, &"request_result", resource_error, "")
+		return resource_error
 	var candidate: Variant = RoomProtocolSerializerScript.deserialize(RoomProtocolSerializerScript.serialize(room_state))
 	if candidate == null:
 		_send_notice(sender_user_id, &"request_result", &"state_clone_failed", "")
@@ -1150,6 +1276,160 @@ func _broadcast_state() -> void:
 	GlobalTransport.rpc_id(0, &"receive_room_state", data)
 	room_state_changed.emit(room_state)
 	_sync_viewer_player_id()
+## 房主建房前预检服务端卡牌模板资源是否齐备
+## @pure
+func _precheck_server_cards() -> StringName:
+	if _get_registered_card_keys().is_empty():
+		return &"server_cards_missing"
+	return &""
+## 取服务端已登记卡牌模板键（优先测试接缝，否则读 GlobalConfig 资源包 [cards]）
+## @pure
+func _get_registered_card_keys() -> PackedStringArray:
+	if deck_card_keys_provider.is_valid():
+		return deck_card_keys_provider.call() as PackedStringArray
+	return GlobalConfig.get_existing_resource_keys(&"cards")
+## 初始化房间牌库目录（建房时调用，不做载入中广播）
+## @side_effect
+func _initialize_deck_catalog() -> void:
+	if _mode != LaunchContext.Mode.CREATE:
+		return
+	if room_state == null:
+		return
+	if _deck_store == null:
+		_deck_store = DeckStoreScript.new()
+	_deck_store.load_all()
+	room_state.deck_catalog_entries = _deck_store.build_catalog_entries(_get_registered_card_keys())
+	room_state.deck_catalog_revision = int(room_state.deck_catalog_revision) + 1
+	room_state.deck_catalog_loading = false
+## 重新扫盘刷新牌库目录；先广播载入中，完成后复位并广播
+## @side_effect
+func _reload_deck_catalog(announce_loading: bool, reload_global_config: bool = false) -> void:
+	if _refreshing_deck_catalog:
+		return
+	if _mode != LaunchContext.Mode.CREATE:
+		return
+	if room_state == null:
+		return
+	_refreshing_deck_catalog = true
+	if announce_loading:
+		room_state.deck_catalog_loading = true
+		_broadcast_state()
+	if reload_global_config:
+		GlobalConfig.reload_resource_packs()
+		GlobalConfig.reload_config_tables()
+	if _deck_store == null:
+		_deck_store = DeckStoreScript.new()
+	_deck_store.load_all()
+	room_state.deck_catalog_entries = _deck_store.build_catalog_entries(_get_registered_card_keys())
+	room_state.deck_catalog_revision = int(room_state.deck_catalog_revision) + 1
+	if not is_match_active():
+		RoomRulesScript.clear_non_host_ready(room_state)
+	room_state.deck_catalog_loading = false
+	_refreshing_deck_catalog = false
+	if announce_loading:
+		_broadcast_state()
+## 资源热重载信号回调：对局进行中不改动在局状态，否则刷新目录
+## @side_effect
+func _on_global_resources_reloaded() -> void:
+	if _mode != LaunchContext.Mode.CREATE:
+		return
+	if room_state == null:
+		return
+	if _refreshing_deck_catalog:
+		return
+	if is_match_active():
+		return
+	_reload_deck_catalog(true, false)
+## 处理手动重新扫盘请求（仅房主、非对局中）
+## @side_effect
+func _process_rescan_deck_catalog(sender_user_id: int) -> StringName:
+	if room_state == null:
+		return &"room_not_ready"
+	if sender_user_id != int(room_state.host_user_id):
+		return &"not_host"
+	if is_match_active():
+		return &"match_active"
+	_reload_deck_catalog(true, true)
+	return &""
+## 开局前复核服务端系统资源；[player_data] 角色能力校验入口预留给 M5-1
+## @pure
+func _self_check_server_resources_for_start() -> StringName:
+	if _get_registered_card_keys().is_empty():
+		return &"server_cards_missing"
+	for entry: DeckCatalogEntryData in room_state.deck_catalog_entries:
+		if entry != null and bool(entry.valid):
+			return &""
+	return &"deck_catalog_unavailable"
+## 处理牌库文本临时补发请求（仅房间成员可发，仅取权威目录存在的卡键）
+## @side_effect
+func _process_request_deck_text(sender_user_id: int, request: Variant) -> StringName:
+	if room_state == null:
+		return &"room_not_ready"
+	if not RoomRulesScript.has_member(room_state, sender_user_id):
+		return &"not_member"
+	var payload: Variant = _build_deck_text_payload(request.card_keys)
+	_send_deck_text(sender_user_id, payload)
+	return &""
+## 按请求卡键构造纯文本补发包：去重、限上限、仅目录内卡键；缺译文时卡名回落键名、描述回落空串
+## @pure
+func _build_deck_text_payload(requested_keys: PackedStringArray) -> Variant:
+	var payload: Variant = DeckTextDataScript.new()
+	var seen: Dictionary[StringName, bool] = {}
+	var catalog_keys: Dictionary[StringName, bool] = {}
+	for entry: DeckCatalogEntryData in room_state.deck_catalog_entries:
+		if entry == null:
+			continue
+		for raw_key: String in entry.card_keys:
+			catalog_keys[StringName(raw_key)] = true
+	for raw_key: String in requested_keys:
+		if payload.card_keys.size() >= MAX_DECK_TEXT_REQUEST_KEYS:
+			break
+		var key_name: StringName = StringName(raw_key)
+		if seen.has(key_name):
+			continue
+		if not catalog_keys.has(key_name):
+			continue
+		seen[key_name] = true
+		var card_key_text: String = String(key_name)
+		var name_text: String = String(GlobalConfig.get_translation(key_name))
+		if name_text.is_empty() or name_text == card_key_text:
+			name_text = card_key_text
+		var description_key_text: String = card_key_text + "_DES"
+		var description_text: String = String(GlobalConfig.get_translation(StringName(description_key_text)))
+		if description_text == description_key_text:
+			description_text = ""
+		payload.card_keys.append(card_key_text)
+		payload.names.append(name_text)
+		payload.descriptions.append(description_text)
+	return payload
+## 向目标用户发送牌库文本补发包（本机直通、远端单播）
+## @side_effect
+func _send_deck_text(target_user_id: int, payload: Variant) -> void:
+	if target_user_id == self_user_id:
+		_deliver_deck_text(payload)
+		return
+	var peer_id: int = GlobalTransport.security_manager.get_peer_id_by_user(target_user_id)
+	if peer_id <= 0:
+		return
+	var data: PackedByteArray = RoomProtocolSerializerScript.serialize(payload)
+	GlobalTransport.rpc_id(peer_id, &"receive_deck_text", data)
+## 交付牌库文本补发包：按卡键合并缓存（仅内存）并发出信号
+## @side_effect
+func _deliver_deck_text(deck_text: Variant) -> void:
+	last_deck_text = deck_text
+	var item_count: int = mini(int(deck_text.card_keys.size()), mini(int(deck_text.names.size()), int(deck_text.descriptions.size())))
+	for index: int in range(item_count):
+		var key_name: StringName = StringName(String(deck_text.card_keys[index]))
+		_deck_text_names[key_name] = String(deck_text.names[index])
+		_deck_text_descriptions[key_name] = String(deck_text.descriptions[index])
+	deck_text_received.emit(deck_text)
+## 清空会话内牌库文本缓存
+## @side_effect
+func _clear_deck_text_cache() -> void:
+	_deck_text_names.clear()
+	_deck_text_descriptions.clear()
+	last_deck_text = null
+
 ## 向指定用户发送通知（本端直接派发，远端经 RPC）
 ## @side_effect
 func _send_notice(target_user_id: int, kind: StringName, error_code: StringName, text: String) -> void:
@@ -1188,6 +1468,7 @@ func _close_by_kick() -> void:
 	if _closing:
 		return
 	_closing = true
+	_clear_deck_text_cache()
 	_disconnect_network_signals()
 	last_error_code = &"kicked"
 	last_error_text = describe_reason(&"kicked")

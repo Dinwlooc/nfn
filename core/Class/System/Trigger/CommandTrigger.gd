@@ -11,8 +11,10 @@ func _init(system: System) -> void:
 	_system.command_processor.command_processing.connect(_on_command_processing)
 	_system.command_processor.command_pushed.connect(_on_command_pushed)
 	_system.command_processor.command_popped.connect(_on_command_popped)
-## @signal_listener 带回调的命令压入
+## @signal_listener 带回调的命令压入（终局 SETTLING 后不入队、不挂回调）
 func _on_new_behavior_with_callback(command: BehaviorCommand, callback: Callable) -> void:
+	if _system.game_state.match_result != null:
+		return
 	_system.command_processor.all_completed.connect(callback, CONNECT_ONE_SHOT)
 	_system.command_processor.queue_behavior(command)
 ## @signal_listener 处理开关

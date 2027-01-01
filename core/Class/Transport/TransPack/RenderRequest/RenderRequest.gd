@@ -428,3 +428,54 @@ class ItemRemoveSet extends RenderRequest:
 	## @override
 	static func get_class_name_static() -> StringName:
 		return &"ItemRemoveSet"
+# ========== CardInteraction ==========
+## 卡牌交互事件包：描述主-次两张牌之间发生的事件，固定字段只有主次牌 id、事件名与事件状态码，其余信息由 custom_params 携带
+class CardInteraction extends RenderRequest:
+	## 主牌 id
+	var primary_card_id: int = -1
+	## 次牌 id
+	var secondary_card_id: int = -1
+	## 交互事件名（由事件声明者定义）
+	var event_name: StringName = &""
+	## 事件状态码（含义由该事件名的声明者定义）
+	var event_status_code: int = 0
+	## 构造：绑定主次牌 id、交互事件、状态码与自定义参数
+	func _init(
+		primary_card_id_val: int = -1,
+		secondary_card_id_val: int = -1,
+		event_name_val: StringName = &"",
+		event_status_code_val: int = 0,
+		params: Dictionary[StringName, Variant] = {},
+		target_area_name: StringName = &"",
+		area_player_id: int = PUBLIC_AREA_PLAYER_ID,
+	) -> void:
+		primary_card_id = primary_card_id_val
+		secondary_card_id = secondary_card_id_val
+		event_name = event_name_val
+		event_status_code = event_status_code_val
+		custom_params = params
+		target_area = target_area_name
+		target_area_player_id = area_player_id
+	## 序列化：先写基类字段，再写主次牌 id、事件名与事件状态码
+	## @override @side_effect
+	func serialize_to_buffer(buffer: StreamPeerBuffer) -> void:
+		super.serialize_to_buffer(buffer)
+		SerializationUtil.write(buffer, primary_card_id)
+		SerializationUtil.write(buffer, secondary_card_id)
+		SerializationUtil.write(buffer, event_name)
+		SerializationUtil.write(buffer, event_status_code)
+	## 反序列化：读回主次牌 id、事件名与事件状态码
+	## @override
+	static func deserialize_from_buffer(buffer: StreamPeerBuffer, pack_overriding: TransPack = CardInteraction.new()) -> RenderRequest:
+		super.deserialize_from_buffer(buffer, pack_overriding)
+		var interaction := pack_overriding as CardInteraction
+		if interaction:
+			interaction.primary_card_id = SerializationUtil.read(buffer, TYPE_INT)
+			interaction.secondary_card_id = SerializationUtil.read(buffer, TYPE_INT)
+			interaction.event_name = SerializationUtil.read(buffer, TYPE_STRING_NAME)
+			interaction.event_status_code = SerializationUtil.read(buffer, TYPE_INT)
+		return pack_overriding
+	## 包类名标识
+	## @override
+	static func get_class_name_static() -> StringName:
+		return &"CardInteraction"

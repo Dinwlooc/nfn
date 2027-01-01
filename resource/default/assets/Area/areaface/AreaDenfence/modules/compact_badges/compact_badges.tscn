@@ -1,0 +1,96 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://resource/default/assets/Area/areaface/AreaDenfence/modules/compact_badges/compact_badges.gd" id="1_compact_badges"]
+[ext_resource type="Texture2D" uid="uid://brexe4mg0immj" path="res://resource/default/assets/Area/areaface/AreaDenfence/icon_pack/crest.svg" id="2_crest"]
+[ext_resource type="Texture2D" uid="uid://desyx1b7r6w3n" path="res://resource/default/assets/Area/areaface/AreaDenfence/icon_pack/rank_top.svg" id="3_rank_top"]
+[ext_resource type="Texture2D" uid="uid://dkxt45yt8mcdb" path="res://resource/default/assets/Area/areaface/AreaDenfence/icon_pack/rank_second.svg" id="4_rank_second"]
+
+[node name="ZoneBadges" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("1_compact_badges")
+
+[node name="OwnerBadge" type="Control" parent="."]
+custom_minimum_size = Vector2(80, 44)
+layout_mode = 0
+offset_left = 16.0
+offset_top = 108.0
+offset_right = 96.0
+offset_bottom = 152.0
+mouse_filter = 1
+
+[node name="OwnerCrest" type="TextureRect" parent="OwnerBadge"]
+modulate = Color(1, 0.84, 0.42, 1)
+layout_mode = 0
+offset_left = 25.0
+offset_top = 0.0
+offset_right = 55.0
+offset_bottom = 30.0
+mouse_filter = 2
+texture = ExtResource("2_crest")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="OwnerNameLabel" type="Label" parent="OwnerBadge"]
+layout_mode = 0
+offset_left = 0.0
+offset_top = 30.0
+offset_right = 80.0
+offset_bottom = 44.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 0.85)
+theme_override_constants/outline_size = 2
+theme_override_font_sizes/font_size = 11
+text = ""
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="TopBadge" type="Control" parent="."]
+custom_minimum_size = Vector2(36, 36)
+layout_mode = 0
+offset_left = 68.0
+offset_top = 108.0
+offset_right = 104.0
+offset_bottom = 144.0
+mouse_filter = 1
+
+[node name="TopCrest" type="TextureRect" parent="TopBadge"]
+modulate = Color(1, 0.86, 0.45, 1)
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("3_rank_top")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="SecondBadge" type="Control" parent="."]
+custom_minimum_size = Vector2(36, 36)
+layout_mode = 0
+offset_left = 116.0
+offset_top = 108.0
+offset_right = 152.0
+offset_bottom = 144.0
+mouse_filter = 1
+
+[node name="SecondCrest" type="TextureRect" parent="SecondBadge"]
+modulate = Color(0.68, 0.86, 1, 1)
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("4_rank_second")
+expand_mode = 1
+stretch_mode = 5

@@ -17,12 +17,14 @@ const LayerParallaxRuntime = preload("res://core/Class/Face/Utils/LayerParallaxR
 @onready var area_defence: AreaFace = $AreaFaceDenfence
 ## 手牌表现节点
 @onready var area_hand: AreaFace = $AreaFaceHand
+## 身份标签随动锚点（紧随立绘容器 CharacterPanel 左下角，随选中动画与视差同步移位）
+@onready var _identity_anchor: Control = get_node_or_null(^"IdentityAnchor") as Control
 ## 玩家昵称标签（UserPack 权威昵称）
-@onready var name_label: Label = get_node_or_null(^"NameLabel") as Label
+@onready var name_label: Label = get_node_or_null(^"IdentityAnchor/NameLabel") as Label
 ## 阵营徽标标签（team_id > 0 显示队号）
-@onready var team_label: Label = get_node_or_null(^"TeamLabel") as Label
+@onready var team_label: Label = get_node_or_null(^"IdentityAnchor/TeamLabel") as Label
 ## 在线状态标签（离线下显示离线）
-@onready var status_label: Label = get_node_or_null(^"StatusLabel") as Label
+@onready var status_label: Label = get_node_or_null(^"IdentityAnchor/StatusLabel") as Label
 ## 选中态补间槽位（同一时刻只保留一条）
 var selection_tween: Tween = null
 ## 战意升级脉冲一次性补间槽位（同一时刻只保留一条）
@@ -35,6 +37,8 @@ var _icon_original_position: Vector2
 var _container_original_size: Vector2
 ## 原始位置（用于还原角色容器）
 var _container_original_position: Vector2
+## 原始缩放（用于还原角色容器）
+var _container_original_scale: Vector2 = Vector2.ONE
 ## 属性节点的原始位置
 var _properties_original_position: Vector2
 ## 属性节点的原始缩放
@@ -57,6 +61,8 @@ var _cached_properties: Dictionary = {}
 var _buff_bar: BuffBar = null
 ## Buff 显示条随动锚点（紧随立绘容器 CharacterPanel 下方，随选中动画与视差同步移位）
 var _buff_bar_anchor: Control = null
+## 身份标签锚点相对于 CharacterPanel 左下角的原始局部偏移（由场景初始布局采样）
+var _identity_anchor_offset: Vector2 = Vector2.ZERO
 #==consts==
 ## 选中动画时长（秒）
 const SELECT_ANIMATION_DURATION: float = 0.2
@@ -114,6 +120,7 @@ func _ready() -> void:
 	_icon_original_position = selected_icon.position
 	_container_original_size = character_container.size
 	_container_original_position = character_container.position
+	_container_original_scale = character_container.scale
 	_properties_original_position = properties.position
 	_properties_original_scale = properties.scale
 	character.set_mirrored(true)
@@ -121,6 +128,9 @@ func _ready() -> void:
 	_buff_bar_anchor = get_node_or_null(^"Button/BuffBarAnchor") as Control
 	_buff_bar = get_node_or_null(^"Button/BuffBarAnchor/BuffBar") as BuffBar
 	_sync_buff_bar_anchor()
+	if _identity_anchor != null and character_container != null:
+		_identity_anchor_offset = _identity_anchor.position - character_container.get_transform() * Vector2(0.0, character_container.size.y)
+	_sync_identity_anchor()
 	if _buff_bar:
 		_buff_bar.set_expanded(false, false)
 	if properties and properties.has_signal(&"level_up_event_matched"):
@@ -133,12 +143,13 @@ func _exit_tree() -> void:
 	level_up_tween = UIAnimationUtils.clear_tween(level_up_tween)
 	_last_level_up_player_id = -1
 	_last_level_up_level = -1
-## 物理帧：更新视差、同步 Buff 锚点并驱动选中图标浮动。
+## 物理帧：更新视差、同步 Buff 与身份标签锚点并驱动选中图标浮动。
 ## @override
 func _physics_process(delta: float) -> void:
 	if _parallax != null:
 		_parallax.update(delta, get_viewport().get_mouse_position())
 	_sync_buff_bar_anchor()
+	_sync_identity_anchor()
 	if selected_icon.visible:
 		_update_floating_icon()
 ## 建立层表：背板与子面板绝对写回；立绘连同剪切框一起走 CharacterPanel 的相对叠加；选中图标与主题背板各按深度随动。
@@ -257,6 +268,7 @@ func tween_selected(selected: bool) -> void:
 	var tween: Tween = create_tween()
 	do_selected(tween, character_container, properties, _build_selection_pose(selected))
 	tween.finished.connect(_sync_buff_bar_anchor)
+	tween.finished.connect(_sync_identity_anchor)
 	selection_tween = UIAnimationUtils.replace_tween(selection_tween, tween)
 	selected_icon.visible = selected
 	if not selected:
@@ -411,9 +423,11 @@ func _restore_original_pose() -> void:
 	position = Vector2.ZERO
 	character_container.position = _container_original_position
 	character_container.size = _container_original_size
+	character_container.scale = _container_original_scale
 	properties.position = _properties_original_position
 	properties.scale = _properties_original_scale
 	_sync_buff_bar_anchor()
+	_sync_identity_anchor()
 	selected_icon.visible = false
 	selected_icon.position = _icon_original_position
 ## 同步 Buff 显示条锚点至立绘容器 CharacterPanel 下方，随其位置、底边与视差变化。
@@ -429,6 +443,12 @@ func _sync_buff_bar_anchor() -> void:
 	)
 	_buff_bar_anchor.position = anchor_card_pos - button_offset
 	_buff_bar_anchor.scale = character_container.scale
+## 同步身份标签锚点至 CharacterPanel 左下角加原始偏移（不继承面板缩放与裁剪）。
+## @internal
+func _sync_identity_anchor() -> void:
+	if _identity_anchor == null or character_container == null:
+		return
+	_identity_anchor.position = character_container.get_transform() * Vector2(0.0, character_container.size.y) + _identity_anchor_offset
 ## 更新选中图标的浮动效果（逐帧程序化通道，不占补间槽位）
 ## @internal
 func _update_floating_icon() -> void:

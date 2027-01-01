@@ -72,7 +72,7 @@ var _drag_start_panel_pos: Vector2 = Vector2.ZERO
 var _pending_scroll_to_bottom: bool = false
 
 #==public_methods==
-## 展开聊天窗口：显示主体内容、清空未读并发射信号、延迟聚焦输入框
+## 展开聊天窗口：显示主体内容、清空未读并发射信号、同步聚焦输入框
 ## @side_effect
 func open_panel() -> void:
 	if _is_open:
@@ -87,7 +87,7 @@ func open_panel() -> void:
 	panel_opened.emit()
 	_pending_scroll_to_bottom = true
 	_scroll_to_bottom.call_deferred()
-	_focus_input.call_deferred()
+	_focus_input()
 ## 关闭聊天窗口：隐藏主体内容、释放输入焦点、发射关闭信号
 ## @side_effect
 func close_panel() -> void:
@@ -294,7 +294,7 @@ func _submit_input() -> void:
 		return
 	message_submitted.emit(submitted_text)
 	clear_input()
-## 延迟为输入框请求焦点（仅展开态且在树内生效）
+## 为输入框请求焦点（仅展开态且在树内生效）
 ## @side_effect
 func _focus_input() -> void:
 	if not _is_open or not is_inside_tree():

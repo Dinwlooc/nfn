@@ -1,0 +1,128 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://resource/default/assets/Area/areaface/AreaDenfence/modules/clash_scale/clash_scale_rig.gd" id="1_rig_script"]
+[ext_resource type="Texture2D" uid="uid://buqnwup6j00s" path="res://resource/default/assets/Area/areaface/AreaDenfence/icon_pack/power_emblem.svg" id="2_power_emblem"]
+
+[node name="BalanceRig" type="Control"]
+layout_mode = 3
+anchors_preset = 0
+offset_right = 168.0
+offset_bottom = 96.0
+mouse_filter = 1
+script = ExtResource("1_rig_script")
+
+[node name="Pivot" type="Polygon2D" parent="."]
+color = Color(0.88, 0.74, 0.42, 0.95)
+polygon = PackedVector2Array(84, 22, 91, 80, 106, 82, 106, 88, 62, 88, 62, 82, 77, 80)
+
+[node name="Beam" type="Control" parent="."]
+layout_mode = 3
+anchors_preset = 0
+offset_left = 10.0
+offset_top = 12.0
+offset_right = 158.0
+offset_bottom = 72.0
+pivot_offset = Vector2(74, 10)
+mouse_filter = 2
+
+[node name="BeamBar" type="Polygon2D" parent="Beam"]
+color = Color(0.95, 0.82, 0.48, 0.95)
+polygon = PackedVector2Array(14, 8, 70, 7, 74, 3, 78, 7, 134, 8, 134, 12, 118, 12, 118, 15, 114, 15, 114, 12, 78, 13, 74, 17, 70, 13, 34, 12, 34, 15, 30, 15, 30, 12, 14, 12)
+
+[node name="LeftPan" type="Control" parent="Beam"]
+layout_mode = 3
+anchors_preset = 0
+offset_left = 0.0
+offset_top = 0.0
+offset_right = 64.0
+offset_bottom = 60.0
+mouse_filter = 2
+pivot_offset = Vector2(16.5, 15)
+
+[node name="LeftOuterRope" type="Polygon2D" parent="Beam/LeftPan"]
+color = Color(0.88, 0.74, 0.42, 0.72)
+polygon = PackedVector2Array(15, 15, 16.5, 15, -2, 67, -3.5, 67)
+
+[node name="LeftInnerRope" type="Polygon2D" parent="Beam/LeftPan"]
+color = Color(0.88, 0.74, 0.42, 0.72)
+polygon = PackedVector2Array(16.5, 15, 18, 15, 35, 67, 33.5, 67)
+
+[node name="LeftTray" type="Polygon2D" parent="Beam/LeftPan"]
+color = Color(0.95, 0.82, 0.48, 0.95)
+polygon = PackedVector2Array(-4, 66, -1, 66, 1, 68, 31, 68, 33, 66, 36, 66, 34, 70, 29, 73, 3, 73, -2, 70)
+
+[node name="LeftPowerIcon" type="TextureRect" parent="Beam/LeftPan"]
+layout_mode = 3
+anchors_preset = 0
+offset_left = 0.0
+offset_top = 36.0
+offset_right = 32.0
+offset_bottom = 68.0
+mouse_filter = 2
+texture = ExtResource("2_power_emblem")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="LeftPowerNumber" type="Label" parent="Beam/LeftPan"]
+layout_mode = 3
+anchors_preset = 0
+offset_left = 32.0
+offset_top = 37.0
+offset_right = 64.0
+offset_bottom = 67.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 0.85)
+theme_override_constants/outline_size = 2
+theme_override_font_sizes/font_size = 20
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="RightPan" type="Control" parent="Beam"]
+layout_mode = 3
+anchors_preset = 0
+offset_left = 84.0
+offset_top = 0.0
+offset_right = 148.0
+offset_bottom = 60.0
+mouse_filter = 2
+pivot_offset = Vector2(47.5, 15)
+
+[node name="RightInnerRope" type="Polygon2D" parent="Beam/RightPan"]
+color = Color(0.88, 0.74, 0.42, 0.72)
+polygon = PackedVector2Array(46, 15, 47.5, 15, 30, 67, 28.5, 67)
+
+[node name="RightOuterRope" type="Polygon2D" parent="Beam/RightPan"]
+color = Color(0.88, 0.74, 0.42, 0.72)
+polygon = PackedVector2Array(47.5, 15, 49, 15, 66.5, 67, 65, 67)
+
+[node name="RightTray" type="Polygon2D" parent="Beam/RightPan"]
+color = Color(0.95, 0.82, 0.48, 0.95)
+polygon = PackedVector2Array(28, 66, 31, 66, 33, 68, 63, 68, 65, 66, 68, 66, 66, 70, 61, 73, 35, 73, 30, 70)
+
+[node name="RightPowerNumber" type="Label" parent="Beam/RightPan"]
+layout_mode = 3
+anchors_preset = 0
+offset_left = 0.0
+offset_top = 37.0
+offset_right = 32.0
+offset_bottom = 67.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 0.85)
+theme_override_constants/outline_size = 2
+theme_override_font_sizes/font_size = 20
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="RightPowerIcon" type="TextureRect" parent="Beam/RightPan"]
+layout_mode = 3
+anchors_preset = 0
+offset_left = 32.0
+offset_top = 36.0
+offset_right = 64.0
+offset_bottom = 68.0
+mouse_filter = 2
+texture = ExtResource("2_power_emblem")
+expand_mode = 1
+stretch_mode = 5

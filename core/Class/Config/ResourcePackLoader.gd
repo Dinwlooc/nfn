@@ -64,6 +64,17 @@ func get_resource_paths(res_type: StringName, res_key: StringName) -> PackedStri
 	var type_layers: Dictionary = _layered_registry.get(res_type, {})
 	var paths: PackedStringArray = type_layers.get(res_key, PackedStringArray())
 	return paths.duplicate()
+## 取某类资源中已登记且对应文件存在的键集（按字典序）
+## @pure
+func get_existing_resource_keys(res_type: StringName) -> PackedStringArray:
+	var keys: PackedStringArray = PackedStringArray()
+	var type_dict: Dictionary = _registry.get(res_type, {})
+	for key: Variant in type_dict:
+		var path_text: String = String(type_dict[key])
+		if ResourceLoader.exists(path_text):
+			keys.append(String(key))
+	keys.sort()
+	return keys
 
 ## 清空资源表
 ## @side_effect

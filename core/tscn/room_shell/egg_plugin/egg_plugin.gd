@@ -187,6 +187,8 @@ var _emote_icon_texture: Texture2D = null
 var _last_launch_points: PackedVector2Array = PackedVector2Array()
 ## 尚未到时入场的待发射抛射队列
 var _pending_projectiles: Array[PendingProjectile] = []
+## 插件自身创建的视觉补间（飞行/特效/气泡/标点），供确定性步进按有效性推进
+var _visual_tweens: Array[Tween] = []
 ## 可注入的毫秒时钟提供者（无效时退回引擎时钟）
 var _now_msec_provider: Callable = Callable()
 ## 可注入的随机落点偏差提供者（无效时退回内置随机数生成器）
@@ -329,6 +331,10 @@ func get_active_ping_count() -> int:
 ## @side_effect
 func set_now_msec_provider(provider: Callable) -> void:
 	_now_msec_provider = provider
+## 注入内置随机数生成器种子；固定后内置随机序列可复现
+## @side_effect
+func set_rng_seed(seed_value: int) -> void:
+	_rng.seed = seed_value
 ## 注入随机落点偏移提供者；传入空 Callable 恢复引擎随机源
 ## @side_effect
 func set_landing_random_provider(provider: Callable) -> void:
@@ -529,7 +535,7 @@ func show_emote_bubble(emote_id: int, character_anchor: Vector2) -> bool:
 	var bubble: PanelContainer = _build_emote_bubble(emote_id)
 	bubble.position = _resolve_bubble_position(character_anchor)
 	_bubble_layer.add_child(bubble)
-	var tween: Tween = bubble.create_tween()
+	var tween: Tween = _track_visual_tween(bubble.create_tween())
 	tween.tween_interval(maxf(0.0, EMOTE_BUBBLE_DURATION - 0.15))
 	tween.tween_property(bubble, "modulate:a", 0.0, 0.15)
 	tween.tween_callback(_clear_layer_child.bind(bubble, _bubble_layer))
@@ -546,7 +552,7 @@ func show_ping_marker(target_anchor: Vector2) -> bool:
 	marker.set_meta(&"progress", 0.0)
 	_ping_layer.add_child(marker)
 	_ping_layer.queue_redraw()
-	var tween: Tween = marker.create_tween()
+	var tween: Tween = _track_visual_tween(marker.create_tween())
 	tween.tween_method(_update_fx_progress.bind(marker), 0.0, 1.0, PING_MARKER_DURATION)
 	tween.tween_callback(_clear_layer_child.bind(marker, _ping_layer))
 	return true
@@ -927,6 +933,17 @@ func _resolve_flight_control_point(from_screen: Vector2, to_screen: Vector2) -> 
 	var midpoint: Vector2 = (from_screen + to_screen) * 0.5
 	var coeff: float = _sample_flight_offset_coeff()
 	return midpoint + normal * coeff * FLIGHT_ARC_OFFSET_RADIUS
+## 登记插件视觉补间并剔除已失效引用
+## @internal
+func _track_visual_tween(tween: Tween) -> Tween:
+	var active: Array[Tween] = []
+	for entry: Variant in _visual_tweens:
+		if entry is Tween and (entry as Tween).is_valid():
+			active.append(entry as Tween)
+	active.append(tween)
+	_visual_tweens = active
+	return tween
+
 ## 尝试在 Overlay 上入场单个抛射物；达到活跃上限时丢弃
 ## @side_effect
 func _try_spawn_projectile(item_id: int, from_screen: Vector2, to_screen: Vector2) -> bool:
@@ -950,7 +967,7 @@ func _launch_projectile(item_id: int, from_screen: Vector2, to_screen: Vector2) 
 	_last_flight_control_point = control_point
 	var spin_target: float = TAU if to_screen.x >= from_screen.x else -TAU
 	var entry_scale_duration: float = FLIGHT_DURATION * PROJECTILE_ENTRY_SCALE_RATIO
-	var tween: Tween = projectile.create_tween()
+	var tween: Tween = _track_visual_tween(projectile.create_tween())
 	tween.tween_method(_update_projectile_bezier_position.bind(projectile, from_screen, control_point, to_screen), 0.0, 1.0, FLIGHT_DURATION).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tween.parallel().tween_property(projectile, "rotation", spin_target, FLIGHT_DURATION)
 	tween.parallel().tween_property(projectile, "scale", Vector2.ONE, entry_scale_duration).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
@@ -988,7 +1005,7 @@ func _spawn_landing_fx(landing_pos: Vector2, fx_kind: StringName, box_size: Vect
 	fx_node.set_meta(&"progress", 0.0)
 	_fx_layer.add_child(fx_node)
 	_fx_layer.queue_redraw()
-	var tween: Tween = fx_node.create_tween()
+	var tween: Tween = _track_visual_tween(fx_node.create_tween())
 	tween.tween_method(_update_fx_progress.bind(fx_node), 0.0, 1.0, duration)
 	tween.tween_callback(_clear_layer_child.bind(fx_node, _fx_layer))
 ## 绘制蛋碎程序化特效：奶白冲击环、蛋黄浆液与蛋壳/蛋液碎片下坠淡出

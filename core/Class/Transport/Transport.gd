@@ -30,6 +30,10 @@ var session_gateway: Variant = SessionGatewayScript.new()
 var _local_render_client_seq: int = 0
 ## 本端操作请求序号（与渲染通道分开计数）
 var _local_op_client_seq: int = 0
+## 待冲刷的本地 emit 动作队列（默认由延迟调度自动冲刷，夹具可同步冲刷）
+var _pending_local_emits: Array[Callable] = []
+## 是否已安排延迟冲刷
+var _local_emit_scheduled: bool = false
 #==public methods==
 ## 绑定宿主节点与三管理器，并订阅连接终止事件统一清理会话状态
 func _init(host_node: Node, manager: NetworkManager, users: UserManager = null, security: SecurityManager = null) -> void:
@@ -78,7 +82,7 @@ func handle_render_request(serialized_request: PackedByteArray, sender_peer_id: 
 	if gate_error != &"":
 		GlobalConsole._print(["Transport:丢弃渲染请求：", request.get_class_name(), "。原因：", String(gate_error)])
 		return
-	call_deferred(&"_emit_render_request_local", request)
+	_schedule_local_emit(_emit_render_request_local.bind(request))
 ## 发送用户级属性包：只允许服务器下发；peer_id 为 0 广播，正 peer 定向投递；本端同步写入用户管理器并广播变化
 ## @side_effect
 func send_user_pack(peer_id: int, pack: Variant) -> void:
@@ -135,7 +139,7 @@ func submit_local_operation_request(op: OperationRequest) -> void:
 	op.match_id = session_gateway.get_current_match_id()
 	op.client_seq = _next_op_client_seq()
 	op.control_epoch = session_gateway.get_control_epoch(op.source_player_id)
-	call_deferred(&"_emit_operation_request_local", op)
+	_schedule_local_emit(_emit_operation_request_local.bind(op))
 ## 上传操作请求：盖章对局标识/客户端序号/控制纪元后发送给服务器（本机为服务器时自动本地调用）
 ## @side_effect
 func upload_operation_request(op: OperationRequest) -> void:
@@ -151,7 +155,7 @@ func handle_operation_request(data: PackedByteArray) -> void:
 		push_error("Failed to deserialize operation request")
 		return
 	op.source_peer_id = _host.multiplayer.get_remote_sender_id()
-	call_deferred(&"_emit_operation_request_local", op)
+	_schedule_local_emit(_emit_operation_request_local.bind(op))
 ## 启动本地服务器：先清空会话态，建服后由安全管理器完成身份初始化；启动失败时在控制台报错并返回 false
 ## @side_effect
 func start_server(port: int = 0) -> bool:
@@ -201,6 +205,20 @@ func _next_render_client_seq() -> int:
 func _next_op_client_seq() -> int:
 	_local_op_client_seq += 1
 	return _local_op_client_seq
+## 立即冲刷待处理的本地 emit 队列（FIFO、冲刷内新入队继续处理；默认延迟路径保留）
+## @side_effect
+func flush_deferred_emits() -> void:
+	_local_emit_scheduled = false
+	while not _pending_local_emits.is_empty():
+		var action: Callable = _pending_local_emits.pop_front()
+		action.call()
+## 登记本地 emit 并保证只安排一次延迟冲刷
+## @internal
+func _schedule_local_emit(action: Callable) -> void:
+	_pending_local_emits.append(action)
+	if not _local_emit_scheduled:
+		_local_emit_scheduled = true
+		flush_deferred_emits.call_deferred()
 ## 本进程内转发渲染请求，call_deferred 的落点 @emitter
 func _emit_render_request_local(request: RenderRequest) -> void:
 	render_request_received.emit(request)

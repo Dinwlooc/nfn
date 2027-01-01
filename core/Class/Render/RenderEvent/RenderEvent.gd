@@ -39,6 +39,8 @@ class DefaultType:
 	const CARD_CANCEL_DRAGGING = &"card_cancel_dragging"
 	## 卡牌数据更新
 	const CARD_UPDATE = &"card_update"
+	## 卡牌交互事件
+	const CARD_INTERACTION = &"card_interaction"
 	## 出牌操作请求
 	const OPERATION_PLAY_CARD = &"operation_play_card"
 	## 弃牌操作请求

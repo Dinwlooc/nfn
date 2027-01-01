@@ -134,32 +134,40 @@ offset_bottom = 34.0
 mouse_filter = 1
 script = ExtResource("7_buffbar")
 icon_size = 16.0
-[node name="NameLabel" type="Label" parent="."]
+[node name="IdentityAnchor" type="Control" parent="." unique_id=2071484444]
 layout_mode = 0
-offset_left = 10.0
-offset_top = 230.0
-offset_right = 156.0
-offset_bottom = 258.0
+offset_left = 13.0
+offset_top = 161.0
+offset_right = 239.0
+offset_bottom = 280.0
+mouse_filter = 2
+
+[node name="NameLabel" type="Label" parent="IdentityAnchor"]
+layout_mode = 0
+offset_left = -3.0
+offset_top = 69.0
+offset_right = 143.0
+offset_bottom = 97.0
 mouse_filter = 2
 theme_override_font_sizes/font_size = 16
 text = ""
 
-[node name="TeamLabel" type="Label" parent="."]
+[node name="TeamLabel" type="Label" parent="IdentityAnchor"]
 layout_mode = 0
-offset_left = 160.0
-offset_top = 230.0
-offset_right = 236.0
-offset_bottom = 254.0
+offset_left = 147.0
+offset_top = 69.0
+offset_right = 223.0
+offset_bottom = 93.0
 mouse_filter = 2
 theme_override_font_sizes/font_size = 14
 text = ""
 
-[node name="StatusLabel" type="Label" parent="."]
+[node name="StatusLabel" type="Label" parent="IdentityAnchor"]
 layout_mode = 0
-offset_left = 10.0
-offset_top = 258.0
-offset_right = 236.0
-offset_bottom = 280.0
+offset_left = -3.0
+offset_top = 97.0
+offset_right = 223.0
+offset_bottom = 119.0
 mouse_filter = 2
 theme_override_font_sizes/font_size = 12
 text = ""

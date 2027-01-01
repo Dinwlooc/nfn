@@ -7,6 +7,8 @@ class_name RenderContext
 const PUBLIC_PLAYER_ID: int = 1
 ## 公共渲染数据键：角色的渲染色系数据（按玩家 id 分区，值存 CharacterProfile）
 const KEY_CHARACTER_COLOR_SCHEME: StringName = &"nfn:character_color_scheme"
+## 公共渲染数据键：玩家战意槽中心提供者（按玩家 id 分区，值存玩家状态面板）
+const KEY_MORALE_SLOT_ANCHOR: StringName = &"nfn:morale_slot_anchor"
 ## 区域管理器
 var area_manager: RenderAreaManager
 ## 渲染项管理器
@@ -19,6 +21,10 @@ var operation_manager: OperationManager
 var text_manager: CenterTextManager
 ## 静默应用开关：为 true 时渲染区域不再发出渲染/补间事件（快照静默通道用）
 var silent_apply: bool = false
+## 待冲刷的回收队列
+var _pending_recycles: Array[RenderItem] = []
+## 是否已安排延迟回收冲刷
+var _recycle_scheduled: bool = false
 
 ## 公共渲染数据字典：键取命名空间（如 "nfn:character_color_scheme:<玩家 id>"），值为数据类实例
 var render_data: Dictionary[StringName, Variant] = {}
@@ -148,8 +154,22 @@ func get_item(item_pack: ItemPack) -> RenderItem:
 ## 请求回收渲染项（延迟到帧末执行）
 ## @delegates
 func request_recycle_item(item: RenderItem) -> void:
-	call_deferred(&"_recycle_item_deferred", item)
+	_schedule_recycle(item)
 
+## 立即冲刷待回收队列（FIFO、冲刷内新入队继续处理；默认延迟路径保留）
+## @side_effect
+func flush_deferred_recycles() -> void:
+	_recycle_scheduled = false
+	while not _pending_recycles.is_empty():
+		var pending_item: RenderItem = _pending_recycles.pop_front()
+		_recycle_item_deferred(pending_item)
+## 登记待回收项并保证只安排一次延迟冲刷
+## @internal
+func _schedule_recycle(item: RenderItem) -> void:
+	_pending_recycles.append(item)
+	if not _recycle_scheduled:
+		_recycle_scheduled = true
+		flush_deferred_recycles.call_deferred()
 ## 延迟回收：注销登记并释放渲染项
 ## @delegates
 func _recycle_item_deferred(item: RenderItem) -> void:
@@ -349,3 +369,7 @@ func clear_render_data() -> void:
 ## @pure
 static func character_color_scheme_key(player_id: int) -> StringName:
 	return StringName("%s:%d" % [KEY_CHARACTER_COLOR_SCHEME, player_id])
+## 组合战意槽锚点数据的键：命名空间加玩家 id（值存提供槽中心的玩家状态面板）
+## @pure
+static func morale_slot_anchor_key(player_id: int) -> StringName:
+	return StringName("%s:%d" % [KEY_MORALE_SLOT_ANCHOR, player_id])

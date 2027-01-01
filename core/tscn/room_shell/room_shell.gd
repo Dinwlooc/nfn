@@ -87,6 +87,10 @@ signal view_transition_finished(mode: int)
 var last_error_text: String = ""
 ## 是否已开始返回主菜单（防重入）
 var _leaving: bool = false
+## 待冲刷的延迟动作队列
+var _pending_deferred_actions: Array[Callable] = []
+## 是否已安排延迟动作冲刷
+var _deferred_flush_scheduled: bool = false
 ## 闲置牌桌实例（main_game 渲染层+内核宿主）
 var _idle_table: Node = null
 ## 是否已启动游戏（防重复装配/重复开局）
@@ -190,8 +194,22 @@ func _ready() -> void:
 		get_viewport().size_changed.connect(_on_viewport_size_changed)
 	_sync_table_input_mode()
 	_layout_table_frame(get_viewport_rect().size)
-	session_layer.start_from_launch_context.call_deferred()
+	_queue_deferred_action(session_layer.start_from_launch_context)
 
+## 立即冲刷延迟动作队列（FIFO、冲刷内新入队继续处理；默认延迟路径保留）
+## @side_effect
+func flush_deferred_actions() -> void:
+	_deferred_flush_scheduled = false
+	while not _pending_deferred_actions.is_empty():
+		var action: Callable = _pending_deferred_actions.pop_front()
+		action.call()
+## 登记延迟动作并保证只安排一次延迟冲刷
+## @internal
+func _queue_deferred_action(action: Callable) -> void:
+	_pending_deferred_actions.append(action)
+	if not _deferred_flush_scheduled:
+		_deferred_flush_scheduled = true
+		flush_deferred_actions.call_deferred()
 ## 退出场景树：复位托管标志与窗口缩放模式，中止 Tween 并断开视口尺寸监听
 ## @side_effect
 func _exit_tree() -> void:
@@ -339,7 +357,6 @@ func _on_match_ended(_ended_match_id: int) -> void:
 	_sync_room_click_start()
 	set_view_mode(ROOM, true)
 	_sync_table_input_mode()
-	_layout_table_frame(get_viewport_rect().size)
 	game_ended.emit()
 	_sync_hosting_status()
 ## 房主系统判定终局胜负：请求会话层广播结果并安排结算播报后的回房

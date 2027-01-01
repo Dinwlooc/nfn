@@ -91,6 +91,10 @@ var _bleed_active: bool = false
 var _original_position: Vector2
 ## 面板移入补间槽位（数值通道不建补间，仅开局移入使用）
 var panel_tween: Tween = null
+## 战意槽锚点登记所在渲染上下文
+var _morale_anchor_context: RenderContext = null
+## 已登记的战意槽锚点数据键（空表示未登记）
+var _registered_morale_key: StringName = &""
 
 #==lifecycle==
 ## 就绪：登记玩家区，创建数据与 UI 更新器并接线
@@ -338,6 +342,11 @@ func _on_render_data_changed(key: StringName) -> void:
 	if key != RenderContext.character_color_scheme_key(_cached_player_id):
 		return
 	_apply_shared_color_scheme()
+## 设置渲染上下文：覆盖后同步战意槽锚点登记
+## @override
+func set_render_context(p_render_context: RenderContext) -> void:
+	super.set_render_context(p_render_context)
+	_sync_morale_anchor()
 ## 设置当前绑定的玩家（切换玩家时复位同步与防重放门，避免跨玩家误推理）
 ## @side_effect
 func set_player(player: RenderItem) -> void:
@@ -351,10 +360,48 @@ func set_player(player: RenderItem) -> void:
 	_current_player = player
 	if not _current_player or _current_player.data is not PlayerPack:
 		_clear_display()
+		_sync_morale_anchor()
 		return
 	_current_player.data_requested.connect(_on_player_data_requested)
 	_cached_player_id = _current_player.get_id()
 	_update_cached_stats(_current_player.data)
+	_sync_morale_anchor()
+## 取指定战意槽中心全局坐标（委托战意叠加层几何，缺失或越界返回 Vector2.INF）
+## @nullable_pure
+func get_morale_slot_center_global(slot_index: int) -> Vector2:
+	var overlay: Control = get_node_or_null(^"MoraleBar/FillBackground/MoraleDnaOverlay") as Control
+	if overlay == null or not overlay.has_method(&"get_slot_center_global"):
+		return Vector2.INF
+	var center: Vector2 = overlay.call(&"get_slot_center_global", slot_index)
+	return center
+## 同步战意槽锚点提供者登记（玩家 id 或上下文变化时重建）
+## @internal
+func _sync_morale_anchor() -> void:
+	var desired_key: StringName = &""
+	if render_context != null and _cached_player_id > 0:
+		desired_key = RenderContext.morale_slot_anchor_key(_cached_player_id)
+	if desired_key == _registered_morale_key and _morale_anchor_context == render_context:
+		return
+	_unregister_morale_anchor()
+	if desired_key.is_empty():
+		return
+	render_context.register_render_data(desired_key, self)
+	_registered_morale_key = desired_key
+	_morale_anchor_context = render_context
+## 注销战意槽锚点提供者登记
+## @internal
+func _unregister_morale_anchor() -> void:
+	if _registered_morale_key.is_empty():
+		return
+	if _morale_anchor_context != null:
+		_morale_anchor_context.unregister_render_data(_registered_morale_key)
+	_registered_morale_key = &""
+	_morale_anchor_context = null
+## 退出场景树：注销战意槽锚点并提供父类清理
+## @override
+func _exit_tree() -> void:
+	_unregister_morale_anchor()
+	super._exit_tree()
 
 ## 绑定玩家的数据更新回调：重新同步并计算增减
 ## @signal_listener

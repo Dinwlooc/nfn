@@ -32,6 +32,10 @@ signal local_egg_batch_ready(target_user_id: int, item_id: int, count: int)
 #==private members==
 ## 本次房间会话内的聊天历史（按时间升序）
 var _chat_history: Array = []
+## 待冲刷的延迟动作队列
+var _pending_deferred_actions: Array[Callable] = []
+## 是否已安排延迟动作冲刷
+var _deferred_flush_scheduled: bool = false
 ## 每用户近期消息时间戳窗口
 var _rate_windows: Dictionary[int, Array] = {}
 ## 可注入时钟（返回毫秒；空则使用引擎时钟）
@@ -384,7 +388,21 @@ func _on_session_established(user_id: int, is_local: bool) -> void:
 		return
 	if not _is_local_host():
 		return
-	call_deferred(&"_resend_chat_history_for_user", user_id)
+	_queue_deferred_action(_resend_chat_history_for_user.bind(user_id))
+## 立即冲刷延迟动作队列（FIFO、冲刷内新入队继续处理；默认延迟路径保留）
+## @side_effect
+func flush_deferred_actions() -> void:
+	_deferred_flush_scheduled = false
+	while not _pending_deferred_actions.is_empty():
+		var action: Callable = _pending_deferred_actions.pop_front()
+		action.call()
+## 登记延迟动作并保证只安排一次延迟冲刷
+## @internal
+func _queue_deferred_action(action: Callable) -> void:
+	_pending_deferred_actions.append(action)
+	if not _deferred_flush_scheduled:
+		_deferred_flush_scheduled = true
+		flush_deferred_actions.call_deferred()
 ## 延迟补发聊天历史：等待房间会话层完成成员入房后再校验在线并投递
 ## @side_effect
 func _resend_chat_history_for_user(user_id: int) -> void:

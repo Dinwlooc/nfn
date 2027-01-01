@@ -131,6 +131,12 @@ func get_cards_list(preset_id: StringName = &"") -> PackedStringArray:
 ## 取资源包内某类资源的路径
 func get_resource_path(res_type: StringName, res_key: StringName) -> String:
 	return _loader.get_resource_path(res_type, res_key)
+## 取某类资源中已登记且文件存在的键集（按字典序；只读查询）
+## @pure
+func get_existing_resource_keys(res_type: StringName) -> PackedStringArray:
+	if not _loader:
+		return PackedStringArray()
+	return _loader.get_existing_resource_keys(res_type)
 
 ## 加载资源包内资源；不存在时返回 null
 ## @nullable_pure

@@ -1,0 +1,146 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://resource/default/assets/Area/areaface/AreaDenfence/modules/duel_impact/duel_impact.gd" id="1_duel_impact"]
+[ext_resource type="Texture2D" uid="uid://drlx3ghycjqjr" path="res://resource/default/assets/Area/areaface/AreaDenfence/holo_frame_9slice.svg" id="2_holo_frame"]
+[ext_resource type="Texture2D" uid="uid://dn4ags8ba7eft" path="res://resource/default/assets/Area/areaface/AreaDenfence/icon_pack/victor_crest.svg" id="3_victor_crest"]
+
+[node name="DuelImpact" type="Control"]
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("1_duel_impact")
+
+[node name="TopImpact" type="Control" parent="."]
+visible = false
+clip_contents = true
+layout_mode = 1
+anchors_preset = 0
+offset_left = 100.0
+offset_top = 120.0
+offset_right = 245.0
+offset_bottom = 340.0
+mouse_filter = 2
+
+[node name="DimVeil" type="ColorRect" parent="TopImpact"]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.02, 0.03, 0.06, 0)
+
+[node name="Sweep" type="Polygon2D" parent="TopImpact"]
+visible = false
+modulate = Color(1, 1, 1, 0)
+polygon = PackedVector2Array(0, 0, 44, 0, -16, 300, -60, 300)
+
+[node name="EdgeGlow" type="NinePatchRect" parent="TopImpact"]
+visible = false
+modulate = Color(1, 1, 1, 0)
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("2_holo_frame")
+draw_center = false
+patch_margin_left = 24
+patch_margin_top = 24
+patch_margin_right = 24
+patch_margin_bottom = 24
+
+[node name="VictorCrest" type="TextureRect" parent="TopImpact"]
+visible = false
+modulate = Color(1, 1, 1, 0)
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -22.0
+offset_top = 12.0
+offset_right = 22.0
+offset_bottom = 56.0
+grow_horizontal = 2
+pivot_offset = Vector2(22, 22)
+mouse_filter = 2
+texture = ExtResource("3_victor_crest")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="SecondImpact" type="Control" parent="."]
+visible = false
+clip_contents = true
+layout_mode = 1
+anchors_preset = 0
+offset_left = 300.0
+offset_top = 120.0
+offset_right = 445.0
+offset_bottom = 340.0
+mouse_filter = 2
+
+[node name="DimVeil" type="ColorRect" parent="SecondImpact"]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.02, 0.03, 0.06, 0)
+
+[node name="Sweep" type="Polygon2D" parent="SecondImpact"]
+visible = false
+modulate = Color(1, 1, 1, 0)
+polygon = PackedVector2Array(0, 0, 44, 0, -16, 300, -60, 300)
+
+[node name="EdgeGlow" type="NinePatchRect" parent="SecondImpact"]
+visible = false
+modulate = Color(1, 1, 1, 0)
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("2_holo_frame")
+draw_center = false
+patch_margin_left = 24
+patch_margin_top = 24
+patch_margin_right = 24
+patch_margin_bottom = 24
+
+[node name="VictorCrest" type="TextureRect" parent="SecondImpact"]
+visible = false
+modulate = Color(1, 1, 1, 0)
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -22.0
+offset_top = 12.0
+offset_right = 22.0
+offset_bottom = 56.0
+grow_horizontal = 2
+pivot_offset = Vector2(22, 22)
+mouse_filter = 2
+texture = ExtResource("3_victor_crest")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="TopSpeedLines" type="GPUParticles2D" parent="."]
+visible = false
+
+[node name="SecondSpeedLines" type="GPUParticles2D" parent="."]
+visible = false

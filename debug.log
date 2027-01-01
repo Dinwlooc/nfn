@@ -1,0 +1,21 @@
+[29436:25260:0101/031328.134:WARNING:profession_snapshot_cache.cpp(44)] profession snapshot invalidated: uid changed
+[29436:24856:0101/031328.135:WARNING:t_skinfilemap.cpp(61)] SGRenderLog:CheckUpdate newMem.OpenMem failed, szNewMem:Local\sgime_skin.v5.filemap.sogouime err:系统错误2: 系统找不到指定的文件。  
+打开Filemap失败: Local\sgime_skin.v5.filemap.sogouime638712235a7
+[29436:24856:0101/031328.135:WARNING:t_skinfilemap.cpp(70)] SGRenderLog:CheckUpdate finish: old version:1
+[29436:24856:0101/031328.135:WARNING:t_skinfilemap.cpp(72)] SGRenderLog:CheckUpdate finish: new version:5
+[29436:25260:0101/031328.135:WARNING:pyimmwrapper.cpp(1194)] profession store load failed, err=5 detail=record is absent
+[29436:25260:0101/031328.135:WARNING:profession_snapshot_cache.cpp(67)] profession snapshot load failed
+[36068:31884:0101/131734.473:WARNING:profession_snapshot_cache.cpp(44)] profession snapshot invalidated: uid changed
+[36068:22568:0101/131734.474:WARNING:t_skinfilemap.cpp(61)] SGRenderLog:CheckUpdate newMem.OpenMem failed, szNewMem:Local\sgime_skin.v2.filemap.sogouime err:系统错误2: 系统找不到指定的文件。  
+打开Filemap失败: Local\sgime_skin.v2.filemap.sogouime638712235a7
+[36068:22568:0101/131734.474:WARNING:t_skinfilemap.cpp(70)] SGRenderLog:CheckUpdate finish: old version:1
+[36068:22568:0101/131734.474:WARNING:t_skinfilemap.cpp(72)] SGRenderLog:CheckUpdate finish: new version:2
+[36068:31884:0101/131734.476:WARNING:pyimmwrapper.cpp(1194)] profession store load failed, err=5 detail=record is absent
+[36068:31884:0101/131734.476:WARNING:profession_snapshot_cache.cpp(67)] profession snapshot load failed
+[34336:17172:0101/131807.164:WARNING:profession_snapshot_cache.cpp(44)] profession snapshot invalidated: uid changed
+[34336:17172:0101/131807.165:WARNING:pyimmwrapper.cpp(1194)] profession store load failed, err=5 detail=record is absent
+[34336:17172:0101/131807.165:WARNING:profession_snapshot_cache.cpp(67)] profession snapshot load failed
+[34336:20252:0101/131807.166:WARNING:t_skinfilemap.cpp(61)] SGRenderLog:CheckUpdate newMem.OpenMem failed, szNewMem:Local\sgime_skin.v2.filemap.sogouime err:系统错误2: 系统找不到指定的文件。  
+打开Filemap失败: Local\sgime_skin.v2.filemap.sogouime638712235a7
+[34336:20252:0101/131807.166:WARNING:t_skinfilemap.cpp(70)] SGRenderLog:CheckUpdate finish: old version:1
+[34336:20252:0101/131807.166:WARNING:t_skinfilemap.cpp(72)] SGRenderLog:CheckUpdate finish: new version:2

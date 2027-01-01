@@ -26,6 +26,12 @@ var seats: Array[RoomSeatData] = []
 var spectator_user_ids: PackedInt32Array = PackedInt32Array()
 ## 成员用户 id 到显示昵称的映射
 var member_names: Dictionary[int, String] = {}
+## 牌库目录版本（每次刷新递增）
+var deck_catalog_revision: int = 0
+## 牌库目录是否处于载入中状态（热重载/扫盘期间为 true）
+var deck_catalog_loading: bool = false
+## 牌库目录条目：合规牌库在前，自检不通过被驱逐的锁定条目在末尾（各自按 deck_id 排序）
+var deck_catalog_entries: Array[DeckCatalogEntryData] = []
 
 #==序列化与类型标识==
 ## 序列化：手写全部字段、seats（数量+逐项）与 member_names（数量+键值对）
@@ -57,6 +63,15 @@ func serialize_to_buffer(buffer: StreamPeerBuffer) -> void:
 	for user_id: int in name_keys:
 		SerializationUtil.write(buffer, user_id)
 		SerializationUtil.write(buffer, member_names[user_id])
+	SerializationUtil.write(buffer, deck_catalog_revision)
+	SerializationUtil.write(buffer, deck_catalog_loading)
+	SerializationUtil.write(buffer, deck_catalog_entries.size())
+	var entry_script: Script = load("res://core/Class/Shared/RoomRules/DeckCatalogEntryData.gd")
+	for catalog_entry: DeckCatalogEntryData in deck_catalog_entries:
+		var target_entry: RefCounted = catalog_entry
+		if target_entry == null:
+			target_entry = entry_script.new() as RefCounted
+		target_entry.call(&"serialize_to_buffer", buffer)
 ## 反序列化：按固定次序读回全部字段，使用 load 构造实例以兼容无全局类缓存环境
 ## @seam_override
 static func deserialize_from_buffer(buffer: StreamPeerBuffer, pack_overriding: TransPack = null) -> TransPack:
@@ -96,6 +111,20 @@ static func deserialize_from_buffer(buffer: StreamPeerBuffer, pack_overriding: T
 		var display_name: String = SerializationUtil.read(buffer, TYPE_STRING)
 		loaded_names[user_id] = display_name
 	state.member_names = loaded_names
+	state.deck_catalog_revision = SerializationUtil.read(buffer, TYPE_INT)
+	state.deck_catalog_loading = SerializationUtil.read(buffer, TYPE_BOOL)
+	var catalog_count: int = SerializationUtil.read(buffer, TYPE_INT)
+	var catalog_entry_script: Script = load("res://core/Class/Shared/RoomRules/DeckCatalogEntryData.gd")
+	var loaded_entries: Array[DeckCatalogEntryData] = []
+	for _i: int in range(catalog_count):
+		var entry_instance: RefCounted = catalog_entry_script.new() as RefCounted
+		var entry_result: RefCounted = catalog_entry_script.call(&"deserialize_from_buffer", buffer, entry_instance) as RefCounted
+		if entry_result == null:
+			continue
+		var loaded_entry: DeckCatalogEntryData = entry_result as DeckCatalogEntryData
+		if loaded_entry != null:
+			loaded_entries.append(loaded_entry)
+	state.deck_catalog_entries = loaded_entries
 	return state as TransPack
 ## 包类名标识
 ## @force_override @pure

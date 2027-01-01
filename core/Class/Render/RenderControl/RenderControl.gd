@@ -65,6 +65,10 @@ func _process(_delta: float) -> void:
 		return
 	_request_queue.process_one()
 
+## 同步消费一条渲染请求队列（供确定性夹具驱动；不依赖 10 帧节流）
+## @side_effect
+func step_request_queue_once() -> void:
+	_request_queue.process_one()
 ## 初始化新创建的区域：绑定上下文并接入信号
 func _initialize_render_area(area: RenderArea) -> void:
 	area.set_render_context(render_context)

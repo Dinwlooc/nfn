@@ -439,6 +439,10 @@ static func reset_ready_for_new_round(state: RoomStateDataScript) -> void:
 	for seat: RoomSeatDataScript in state.seats:
 		if seat != null and seat.owner_user_id != 0:
 			seat.ready = false
+## 清除非房主人类席位的准备状态（房主变更配置或牌库目录刷新时使用，设计 5.3.7）
+## @delegates(_clear_non_host_ready)
+static func clear_non_host_ready(state: RoomStateDataScript) -> void:
+	_clear_non_host_ready(state)
 ## 清空房间全部席位的当前对局 player_id（回房清零，设计 11.5）
 ## @side_effect
 static func clear_seat_player_ids(state: RoomStateDataScript) -> void:

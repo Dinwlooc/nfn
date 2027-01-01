@@ -14,13 +14,15 @@ const SCALE_NEUTRAL: float = 1.0
 ## 中性旋转角度（弧度）
 const ROTATION_NEUTRAL: float = 0.0
 ## 预览顶层放大系数
-const PREVIEW_TOP_SCALE: float = 1.2
+const PREVIEW_TOP_SCALE: float = 1.05
 ## 预览次层缩小系数
-const PREVIEW_SECOND_SCALE: float = 0.8
+const PREVIEW_SECOND_SCALE: float = 0.70
 ## 预览水平线竖直偏移（全局像素，向下为正）
 const PREVIEW_HORIZONTAL_LINE_Y_OFFSET: float = -40.0
-## 预览水平线长度缩放比（相对屏幕宽度）
-const PREVIEW_HORIZONTAL_LINE_SCALE: float = 0.2
+## 预览水平线长度缩放比（相对屏幕宽度，half_line=max(0.15W, 192px) 兼容 1024×640）
+const PREVIEW_HORIZONTAL_LINE_SCALE: float = 0.3
+## 预览水平半距下限（像素，真实牌 145×220 下 1024×640 两牌净间隙约 239px）
+const PREVIEW_MIN_HALF_LINE: float = 192.0
 ## 浮动振幅（像素）
 const FLOAT_AMPLITUDE: float = 8.0
 ## 浮动周期（秒）
@@ -68,7 +70,7 @@ static func compute_preview_params(cards: Array[RenderItem], local_player_id: in
 	var rect: Rect2 = viewport.get_visible_rect()
 	var center: Vector2 = rect.size / 2.0
 	var line_y: float = center.y + PREVIEW_HORIZONTAL_LINE_Y_OFFSET
-	var half_line: float = rect.size.x * PREVIEW_HORIZONTAL_LINE_SCALE * 0.5
+	var half_line: float = maxf(rect.size.x * PREVIEW_HORIZONTAL_LINE_SCALE * 0.5, PREVIEW_MIN_HALF_LINE)
 	var right_global: Vector2 = Vector2(center.x + half_line, line_y)
 	var left_global: Vector2 = Vector2(center.x - half_line, line_y)
 	var aux_global: Vector2 = Vector2(center.x, line_y)
@@ -143,3 +145,31 @@ static func _do_single_card(
 			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	master_tween.tween_property(card, ^"rotation", ROTATION_NEUTRAL, RESET_TIME) \
 		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+## 预览关闭回场补间：把所有非拖拽牌从预览位摆回守区落点（本地位置）与总缩放。
+## @atomic
+static func do_preview_return(
+	master_tween: Tween,
+	cards: Array[RenderItem],
+	target_local_positions: PackedVector2Array,
+	total_scale_factor: float,
+	layout_offset: Vector2
+) -> void:
+	master_tween.set_parallel(true)
+	var pool_size: int = cards.size()
+	for i in range(0, pool_size):
+		if i >= target_local_positions.size():
+			continue
+		var card: RenderItem = cards[i]
+		if card == null or card.dragged:
+			continue
+		var scale_target: Vector2 = Vector2(total_scale_factor, total_scale_factor)
+		var local_target: Vector2 = target_local_positions[i] + card.get_centered_offset(scale_target) + layout_offset
+		if card.position != local_target:
+			master_tween.tween_property(card, ^"position", local_target, PREVIEW_ANIM_TIME) \
+				.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		if card.scale != scale_target:
+			master_tween.tween_property(card, ^"scale", scale_target, PREVIEW_ANIM_TIME) \
+				.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		master_tween.tween_property(card, ^"rotation", ROTATION_NEUTRAL, RESET_TIME) \
+			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)

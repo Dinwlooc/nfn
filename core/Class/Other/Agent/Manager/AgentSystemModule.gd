@@ -20,6 +20,10 @@ var _decision_serial: Dictionary[int, int] = {}
 var _has_been_initialized: bool = false
 ## 玩家当前是否持有响应权（由 AgentTrigger 绑定 OperationHandler；未绑定时不复查）
 var is_player_responsive: Callable
+## 待冲刷的延迟动作队列（默认由延迟调度自动冲刷，夹具可同步冲刷）
+var _pending_deferred_actions: Array[Callable] = []
+## 是否已安排延迟动作冲刷
+var _deferred_flush_scheduled: bool = false
 
 #=== Signals ===
 ## 操作请求信号（期望监听者处理）
@@ -110,11 +114,11 @@ func _on_request_cancelled(request: OperationRequest) -> void:
 	var count: int = _retry_counts.get(player_id, 0)
 	if count < MAX_RETRIES:
 		_retry_counts[player_id] = count + 1
-		call_deferred(&"_retry_request", player_id)
+		_queue_deferred_action(_retry_request.bind(player_id))
 		return
 	var abandon_req: OperationRequest = OperationRequest.AbandonResponse.new(player_id).use_npc_peer_id()
 	_retry_counts.erase(player_id)
-	call_deferred(&"emit_operation_requested", abandon_req)
+	_queue_deferred_action(emit_operation_requested.bind(abandon_req))
 
 ## 重试请求
 ## @internal
@@ -137,6 +141,20 @@ func _try_send_npc_request(player_id: int) -> void:
 	_retry_counts.erase(player_id)
 	_request_decision_async(player_id)
 
+## 立即冲刷待处理的延迟动作队列（FIFO、冲刷内新入队继续处理；默认延迟路径保留）
+## @side_effect
+func flush_deferred_actions() -> void:
+	_deferred_flush_scheduled = false
+	while not _pending_deferred_actions.is_empty():
+		var action: Callable = _pending_deferred_actions.pop_front()
+		action.call()
+## 登记延迟动作并保证只安排一次延迟冲刷
+## @internal
+func _queue_deferred_action(action: Callable) -> void:
+	_pending_deferred_actions.append(action)
+	if not _deferred_flush_scheduled:
+		_deferred_flush_scheduled = true
+		flush_deferred_actions.call_deferred()
 ## 出牌前互动/思考窗口：当前以延时模拟思考，未来可在此挂其它互动；不是「等待就绪」
 ## @internal
 func _play_interaction_pause() -> void:

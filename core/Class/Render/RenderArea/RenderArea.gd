@@ -33,6 +33,9 @@ signal item_created_for_removing(item: RenderItem)
 ## 选择数量上限变化
 ## @emitter
 signal select_limit_changed(new_limit: int)
+## Face 层共享缓存变更（value 为写入值，注销或清空时为 null）
+## @emitter
+signal face_cache_changed(key: StringName, value: Variant)
 
 #==vars==
 ## 选择数量上限
@@ -133,19 +136,33 @@ func tween_update(render_event:RenderEvent = RenderEvent.NULL_EVENT) -> void:
 func set_render_context(context:RenderContext) -> void:
 	render_context = context
 
-#==face_cache==
 ## 注册缓存，键需使用命名空间，例如 "nfn:preview_mode"
 func register_face_cache(key: StringName, value: Variant) -> void:
+	var previous: Variant = _face_cache.get(key, null)
 	_face_cache[key] = value
+	if previous == value:
+		return
+	face_cache_changed.emit(key, value)
 ## 注销缓存
 func unregister_face_cache(key: StringName) -> void:
+	if not _face_cache.has(key):
+		return
+	var previous: Variant = _face_cache[key]
 	_face_cache.erase(key)
+	if previous == null:
+		return
+	face_cache_changed.emit(key, null)
 ## 获取缓存，若不存在返回 null
 func get_face_cache(key: StringName) -> Variant:
 	return _face_cache.get(key, null)
 ## 清空所有缓存（退出时调用）
 func clear_face_cache() -> void:
+	if _face_cache.is_empty():
+		return
+	var keys: Array[StringName] = _face_cache.keys()
 	_face_cache.clear()
+	for key: StringName in keys:
+		face_cache_changed.emit(key, null)
 
 #==internal==
 ## 用数据包更新渲染项并触发其渲染

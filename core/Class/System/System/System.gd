@@ -80,6 +80,12 @@ func _process(_delta: float) -> void:
 		return
 	command_processor.process()
 
+## 同步推进命令栈一步（供确定性夹具驱动；不依赖帧节流，保留 _process_active 门控）
+## @side_effect
+func step_command_processor_once() -> void:
+	if not game_state._process_active:
+		return
+	command_processor.process()
 ## 在命令处理原子边界抓取快照；非边界返回 null 且不改动任何状态
 ## @side_effect
 func capture_snapshot(viewer_user_id: int, viewer_player_id: int = -1) -> Variant:

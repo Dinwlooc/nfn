@@ -93,6 +93,13 @@ func receive_room_notice(data: PackedByteArray) -> void:
 		return
 	if room_endpoint != null and room_endpoint.has_method(&"handle_room_notice"):
 		room_endpoint.handle_room_notice(data)
+## RPC 入口：服务器单播牌库文本临时补发（未认证来源拒绝）
+@rpc("authority", "call_remote", "reliable")
+func receive_deck_text(data: PackedByteArray) -> void:
+	if not _guard_authority_peer(_remote_sender_peer_id(), &"deck_text"):
+		return
+	if room_endpoint != null and room_endpoint.has_method(&"handle_deck_text"):
+		room_endpoint.handle_deck_text(data)
 ## RPC 入口：服务器下发用户级属性包（昵称/在线态），走独立 UserPack 通道并由用户管理器承载
 @rpc("authority", "call_remote", "reliable")
 func receive_user_pack(data: PackedByteArray) -> void:

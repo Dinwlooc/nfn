@@ -28,6 +28,8 @@ var _tween: Tween
 var _canvas_scale: float = 1.0
 ## 当前补间的方向，true 为淡入
 var _fade_in_animation: bool = true
+## 是否走同步场景替换接缝（供确定性夹具驱动；默认 false 走引擎延迟切场）
+var synchronous_scene_change: bool = false
 
 ## 淡入开始
 ## @emitter
@@ -131,6 +133,25 @@ func fade_in(duration: float = EXIT_DURATION) -> void:
 func fade_out(duration: float = ENTER_DURATION) -> void:
 	play_fade_animation(0.0, duration, false, ZOOM_SCALE, 1.0)
 
+## 按同步接缝开关替换当前场景：默认交由引擎延迟切场，夹具可启用同步替换
+## @internal
+func _replace_scene(scene_path: String) -> void:
+	if not synchronous_scene_change:
+		get_tree().change_scene_to_file(scene_path)
+		return
+	var packed: PackedScene = load(scene_path) as PackedScene
+	if packed == null:
+		return
+	var tree: SceneTree = get_tree()
+	var previous: Node = tree.current_scene
+	var next_scene: Node = packed.instantiate()
+	tree.root.add_child(next_scene)
+	tree.current_scene = next_scene
+	if previous != null:
+		if previous.get_parent() == tree.root:
+			tree.root.remove_child(previous)
+		previous.queue_free()
+
 ## 带转场保护的场景切换：淡入 → 换场景 → 淡出；转场中重复调用直接忽略
 ## @side_effect
 func change_scene_with_transition(
@@ -142,6 +163,6 @@ func change_scene_with_transition(
 		return
 	fade_in(fade_in_duration)
 	await fade_in_completed
-	get_tree().change_scene_to_file(scene_path)
+	_replace_scene(scene_path)
 	fade_out(fade_out_duration)
 	await fade_out_completed

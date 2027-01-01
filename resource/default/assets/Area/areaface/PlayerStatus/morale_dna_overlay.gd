@@ -154,6 +154,27 @@ func set_morale_counts(
 	var is_ready: bool = _required > 0 and filled >= _required
 	_apply_transition(old_colors, old_required, was_ready, is_ready, initial)
 
+## 取指定战意槽中心全局坐标（槽序号自底向上，越界或控件过小返回 Vector2.INF）
+## @pure
+func get_slot_center_global(slot_index: int) -> Vector2:
+	if slot_index < 0 or slot_index >= _required:
+		return Vector2.INF
+	var width: float = size.x
+	var height: float = size.y
+	if width <= 8.0 or height <= 16.0:
+		return Vector2.INF
+	var top_y: float = VERTICAL_PAD
+	var bottom_y: float = height - VERTICAL_PAD
+	var span_h: float = maxf(2.0, bottom_y - top_y)
+	var gap: float = 1.5 if _required > 15 else 2.0
+	var raw_slot_h: float = (span_h - gap * float(maxi(0, _required - 1))) / float(_required)
+	var slot_h: float = maxf(2.0, raw_slot_h)
+	var y: float = bottom_y - float(slot_index + 1) * slot_h - float(slot_index) * gap
+	var block_x: float = SIDE_PAD
+	var block_w: float = maxf(4.0, width - SIDE_PAD * 2.0)
+	var local_center: Vector2 = Vector2(block_x + block_w * 0.5, y + slot_h * 0.5)
+	return get_global_transform() * local_center
+
 ## 兼容旧链路：按 block_indicator 的块颜色快照重绘
 ## @internal
 func set_fallback_colors(colors: PackedColorArray, required: int) -> void:
