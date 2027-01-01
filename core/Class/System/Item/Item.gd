@@ -41,12 +41,12 @@ func _reset_to_data() -> void:
 	for modifier_script: Modifier in data.modifiers:
 		add_modifier(modifier_script)
 	rule_overrides = data.rule_overrides.duplicate(true)
-## 添加运行时修饰器，仅新建槽位时初始化一次
+## 添加运行时修饰器，仅新建句柄时初始化一次
 func add_modifier(modifier_script: Modifier) -> void:
-	var slot: CommandModifiers.ModifierSlot = command_modifiers.mount(modifier_script, true)
-	if not slot:
+	var handler: CommandModifiers.ModifierHandler = command_modifiers.mount(modifier_script, true)
+	if not handler:
 		return
-	if slot.ref_count == 1:
+	if handler.ref_count == 1:
 		modifier_script.init(self)
 ## 移除运行时修饰器，按共享槽位引用计数卸挂一次
 func remove_modifier(modifier_script: Modifier) -> void:

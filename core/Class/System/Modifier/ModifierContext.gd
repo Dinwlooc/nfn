@@ -26,6 +26,12 @@ var work_mask: int = 0
 var error_code: int = ERR_NONE
 ## 递归深度，用于限制修饰器递归处理
 var recursion_depth: int = 0
+## 是否启用前处理：开启时 Handler 自动维护底层属性，确保每个修饰器每个动作链只生效一次；关闭后由修饰器自管可执行状态机
+var preprocess: bool = true
+## 状态锁：前处理已生效的动作链序号（-1 表示尚未生效）
+var locked_sequence: int = -1
+## 隔离缓存：修饰器可写入的跨步存活数据（按句柄隔离，非游戏内容存储）
+var cache: Dictionary[StringName, Variant] = {}
 
 ## 待发送的命令列表，由修饰器添加，由 CommandModifiers 发送并清空
 var _pending_commands: Array[BehaviorCommand] = []

@@ -21,8 +21,6 @@ const WHEEL_ITEM_IDS: Array[int] = [0, 1]
 const TOTAL_BEHAVIORS: Array[int] = [0, 1, 2]
 ## 抛射物飞行时长（秒）
 const FLIGHT_DURATION: float = 0.45
-## 抛射物二次贝塞尔弧线最大法向偏移半径（像素）
-const FLIGHT_ARC_OFFSET_RADIUS: float = 72.0
 ## 蛋碎特效生命周期（秒，不超过 0.5 秒）
 const SHATTER_DURATION: float = 0.45
 ## 表情气泡占位停留时长（秒）
@@ -33,44 +31,14 @@ const PING_MARKER_DURATION: float = 0.8
 const MAX_ACTIVE_PROJECTILES: int = 40
 ## 批次连发均摊窗口时长（毫秒）
 const SPREAD_WINDOW_MSEC: int = 1000
-## 连发目标点散射区域兜底尺寸（玩家目标卡 RenderItem 设计尺寸 238x236，像素）
-const DEFAULT_SCATTER_AREA_SIZE: Vector2 = Vector2(238.0, 236.0)
-## 散射区域距目标卡边缘的内缩边距（像素）
-const SCATTER_AREA_MARGIN: float = 12.0
 ## 单批允许发射的最大枚数
 const MAX_BATCH_COUNT: int = 10
-## 蛋占位道具的预置贴图路径
-const EGG_TEXTURE_PATH: String = "res://core/tscn/room_shell/egg_plugin/assets/egg_item_0.svg"
-## 番茄占位道具的预置贴图路径
-const TOMATO_TEXTURE_PATH: String = "res://core/tscn/room_shell/egg_plugin/assets/egg_item_1.svg"
-## 标点类别的程序化图标标识
-const PING_ICON_PATH: String = "procedural://ping_marker"
-## 表情类别的程序化图标标识
-const EMOTE_ICON_PATH: String = "procedural://emote_bubble"
+## 投掷物飞行求解器脚本（弹道与落点逻辑件）
+const EggFlightSolver = preload("eggFlightSolver.gd")
+## 轮盘格式化脚本（配色、道具文案/贴图与样式构建）
+const EggWheelFormat = preload("eggWheelFormat.gd")
 ## 贴图不可加载时的兜底抛射物尺寸
 const FALLBACK_SIZE: Vector2 = Vector2(40.0, 40.0)
-## 蛋占位道具的兜底颜色
-const EGG_FALLBACK_COLOR: Color = Color(0.96, 0.90, 0.78, 1.0)
-## 番茄占位道具的兜底颜色
-const TOMATO_FALLBACK_COLOR: Color = Color(0.85, 0.28, 0.25, 1.0)
-## 怀表金环主金色
-const WATCH_GOLD_COLOR: Color = Color(0.8980392, 0.78039217, 0.47843137, 1.0)
-## 怀表金环次金色
-const WATCH_GOLD_SOFT_COLOR: Color = Color(0.7882353, 0.68235296, 0.43137255, 0.65)
-## 怀表深蓝灰底色
-const WATCH_BASE_COLOR: Color = Color(0.0627451, 0.078431375, 0.11764706, 0.94)
-## 扇区未选中底色
-const SECTOR_IDLE_BG: Color = Color(0.11372549, 0.13725491, 0.2, 0.94)
-## 扇区选中高亮底色
-const SECTOR_ACTIVE_BG: Color = Color(0.18039216, 0.21568628, 0.30588236, 0.98)
-## 扇区未选中边框色
-const SECTOR_IDLE_BORDER: Color = Color(0.36078432, 0.41568628, 0.53333336, 0.85)
-## 扇区选中调制色
-const SELECTED_SECTOR_MODULATE: Color = Color(1.0, 1.0, 1.0, 1.0)
-## 扇区未选中调制色
-const UNSELECTED_SECTOR_MODULATE: Color = Color(0.74, 0.76, 0.82, 0.88)
-## 内环死区默认回退半径（像素）
-const DEFAULT_DEAD_ZONE_RADIUS: float = 42.0
 ## 蛋碎特效容器尺寸（像素）
 const SHATTER_BOX_SIZE: Vector2 = Vector2(120.0, 120.0)
 ## 番茄溅射特效生命周期（秒，不超过 0.5 秒）
@@ -93,10 +61,6 @@ const _PRESS_NONE: int = 0
 const _PRESS_ACTIVATION: int = 1
 ## 手势状态：G 键投掷快捷键按下
 const _PRESS_PROJECTILE: int = 2
-## 标点程序化 SVG 源码
-const _PING_SVG: String = "<svg xmlns='http://www.w3.org/2000/svg' width='48' height='48'><circle cx='24' cy='24' r='16' fill='none' stroke='#e5c77a' stroke-width='3'/><circle cx='24' cy='24' r='9' fill='none' stroke='#e5c77a' stroke-width='2' opacity='0.8'/><circle cx='24' cy='24' r='4' fill='#f5e6c8'/></svg>"
-## 表情程序化 SVG 源码
-const _EMOTE_SVG: String = "<svg xmlns='http://www.w3.org/2000/svg' width='48' height='48'><circle cx='24' cy='24' r='17' fill='#1c2334' stroke='#e5c77a' stroke-width='3'/><circle cx='18' cy='20' r='2.5' fill='#f5e6c8'/><circle cx='30' cy='20' r='2.5' fill='#f5e6c8'/><path d='M16 28 Q24 35 32 28' fill='none' stroke='#e5c77a' stroke-width='2.8' stroke-linecap='round'/></svg>"
 #==signals==
 ## 选中投掷物道具时发出
 ## @emitter
@@ -152,53 +116,21 @@ var _bubble_layer: Control = null
 ## 标点涟漪覆盖层（场景子节点 PingLayer）
 var _ping_layer: Control = null
 ## 交互轮盘根节点（场景子节点 Wheel）
-var _wheel: Control = null
-## 怀表金环绘制覆盖节点（场景子节点 Wheel/RingOverlay）
-var _ring_overlay: Control = null
-## 总轮盘扇区容器（场景子节点 Wheel/TotalSectors）
-var _total_sectors_root: Control = null
-## 投掷物子轮盘扇区容器（场景子节点 Wheel/ProjectileSectors）
-var _projectile_sectors_root: Control = null
-## 中心盘容器（场景子节点 Wheel/CenterDial）
-var _center_dial: PanelContainer = null
-## 中心盘图标
-var _center_icon: TextureRect = null
-## 中心盘名称标签
-var _center_label: Label = null
-## 总轮盘三扇区节点 [标点, 表情, 投掷物]
-var _total_sectors: Array[PanelContainer] = []
-## 总轮盘投掷物槽图标
-var _total_projectile_icon: TextureRect = null
-## 总轮盘投掷物槽名称标签
-var _total_projectile_label: Label = null
-## 投掷物子轮盘两扇区节点 [蛋, 番茄]
-var _projectile_sectors: Array[PanelContainer] = []
-## 扇区常态样式
-var _sector_idle_style: StyleBoxFlat = null
-## 扇区金环选中态样式
-var _sector_active_style: StyleBoxFlat = null
+var _wheel: Variant = null
 ## 气泡卡片样式
 var _bubble_style: StyleBoxFlat = null
-## 程序化标点图标缓存
-var _ping_icon_texture: Texture2D = null
-## 程序化表情图标缓存
-var _emote_icon_texture: Texture2D = null
 ## 最近一次批次首枚捕获的两点屏幕全局坐标 [from_screen, to_screen]
 var _last_launch_points: PackedVector2Array = PackedVector2Array()
 ## 尚未到时入场的待发射抛射队列
 var _pending_projectiles: Array[PendingProjectile] = []
 ## 插件自身创建的视觉补间（飞行/特效/气泡/标点），供确定性步进按有效性推进
 var _visual_tweens: Array[Tween] = []
+## 投掷物飞行求解器（落点散射、飞行控制点与随机源）
+var _flight: Variant = EggFlightSolver.new()
 ## 可注入的毫秒时钟提供者（无效时退回引擎时钟）
 var _now_msec_provider: Callable = Callable()
-## 可注入的随机落点偏差提供者（无效时退回内置随机数生成器）
-var _landing_random_provider: Callable = Callable()
-## 可注入的飞行弧线系数提供者（无效时退回内置随机数生成器）
-var _flight_random_provider: Callable = Callable()
 ## 最近一次发射抛射物的二次贝塞尔控制点（未发射前为 Vector2.ZERO）
 var _last_flight_control_point: Vector2 = Vector2.ZERO
-## 内置随机数生成器（用于默认落点偏差）
-var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 ## 成功入场的抛射物累计总数
 var _launched_count: int = 0
 ## 当前轮盘开启类型
@@ -249,13 +181,7 @@ func get_selected_emote_id() -> int:
 func get_wheel_slot_count() -> int:
 	if not is_wheel_open():
 		return 0
-	match _open_wheel_kind:
-		WHEEL_TOTAL:
-			return TOTAL_BEHAVIORS.size()
-		WHEEL_PROJECTILE:
-			return WHEEL_ITEM_IDS.size()
-		_:
-			return 0
+	return _wheel.get_slot_count(_open_wheel_kind)
 ## 获取当前指针悬停的槽位索引；关闭时返回 -1
 ## @pure
 func get_wheel_hovered_slot() -> int:
@@ -267,10 +193,7 @@ func get_wheel_hovered_slot() -> int:
 func get_wheel_slot_center(slot_index: int) -> Vector2:
 	if not is_wheel_open():
 		return Vector2.ZERO
-	var sector: Control = _get_sector_node(_open_wheel_kind, slot_index)
-	if sector == null:
-		return Vector2.ZERO
-	return _compute_sector_screen_center(sector)
+	return _wheel.get_slot_center(_open_wheel_kind, slot_index)
 ## 构建指定槽位的强类型描述；轮盘关闭或越界返回 null
 ## @nullable_pure
 func get_wheel_slot_descriptor(slot_index: int) -> WheelSlotDescriptor:
@@ -334,15 +257,15 @@ func set_now_msec_provider(provider: Callable) -> void:
 ## 注入内置随机数生成器种子；固定后内置随机序列可复现
 ## @side_effect
 func set_rng_seed(seed_value: int) -> void:
-	_rng.seed = seed_value
+	_flight.set_rng_seed(seed_value)
 ## 注入随机落点偏移提供者；传入空 Callable 恢复引擎随机源
 ## @side_effect
 func set_landing_random_provider(provider: Callable) -> void:
-	_landing_random_provider = provider
+	_flight.set_landing_random_provider(provider)
 ## 注入飞行弧线随机系数提供者（无参返回 float）；传入空 Callable 恢复引擎随机源
 ## @side_effect
 func set_flight_random_provider(provider: Callable) -> void:
-	_flight_random_provider = provider
+	_flight.set_flight_random_provider(provider)
 ## 响应中键交互按钮按下：与 G 键互斥，记录起始时刻
 ## @side_effect
 func handle_activation_button_down(screen_pos: Vector2) -> void:
@@ -423,7 +346,7 @@ func close_wheel() -> void:
 	var committed_slot: int = _hovered_slot
 	_open_wheel_kind = WHEEL_NONE
 	_hovered_slot = -1
-	_wheel.visible = false
+	_wheel.close()
 	_commit_wheel_selection(committed_kind, committed_slot)
 	_refresh_wheel_visuals()
 	wheel_state_changed.emit(false, WHEEL_NONE)
@@ -442,7 +365,7 @@ func cancel_wheel() -> void:
 			_selected_item_id = _selection_before_open
 	_open_wheel_kind = WHEEL_NONE
 	_hovered_slot = -1
-	_wheel.visible = false
+	_wheel.close()
 	_refresh_wheel_visuals()
 	wheel_state_changed.emit(false, WHEEL_NONE)
 ## 根据指针屏幕位置更新悬停扇区，内环死区保持当前选定项
@@ -450,13 +373,13 @@ func cancel_wheel() -> void:
 func update_wheel_pointer(screen_pos: Vector2) -> void:
 	if not is_wheel_open():
 		return
-	var dead_zone_center: Vector2 = _resolve_dead_zone_center()
-	var dead_zone_radius: float = _resolve_dead_zone_radius()
+	var dead_zone_center: Vector2 = _wheel.get_dead_zone_center()
+	var dead_zone_radius: float = _wheel.get_dead_zone_radius()
 	if screen_pos.distance_to(dead_zone_center) <= dead_zone_radius:
 		_hovered_slot = _current_selected_slot_for_open_wheel()
 		_refresh_wheel_visuals()
 		return
-	var next_slot: int = _resolve_slot_by_angle(screen_pos, dead_zone_center)
+	var next_slot: int = _wheel.resolve_slot_by_angle(_open_wheel_kind, screen_pos, dead_zone_center, _current_selected_slot_for_open_wheel())
 	if next_slot >= 0:
 		_hovered_slot = next_slot
 	_refresh_wheel_visuals()
@@ -498,11 +421,11 @@ func launch_egg_batch(item_id: int, from_screen: Vector2, to_screen: Vector2, co
 	var now_msec: float = _now_msec()
 	var interval_msec: float = float(SPREAD_WINDOW_MSEC) / float(count)
 	var scatter_area: Vector2 = _resolve_scatter_area_size(scatter_area_size)
-	var first_to: Vector2 = _resolve_final_landing_point(to_screen, scatter_area)
+	var first_to: Vector2 = _flight.resolve_final_landing_point(to_screen, scatter_area)
 	_last_launch_points = PackedVector2Array([from_screen, first_to])
 	_try_spawn_projectile(item_id, from_screen, first_to)
 	for index: int in range(1, count):
-		var target_point: Vector2 = _resolve_final_landing_point(to_screen, scatter_area)
+		var target_point: Vector2 = _flight.resolve_final_landing_point(to_screen, scatter_area)
 		var due_msec: float = now_msec + float(index) * interval_msec
 		_pending_projectiles.append(PendingProjectile.new(item_id, from_screen, target_point, due_msec))
 	return true
@@ -557,30 +480,16 @@ func show_ping_marker(target_anchor: Vector2) -> bool:
 	tween.tween_callback(_clear_layer_child.bind(marker, _ping_layer))
 	return true
 #==lifecycle==
-## 就绪：缓存场景静态节点、初始化怀表样式并连接图层与金环绘制
+## 就绪：缓存场景静态节点、初始化表情气泡样式并连接特效绘制与刷新轮盘展示
 ## @override
 func _ready() -> void:
-	_rng.randomize()
+	_flight.randomize_rng()
 	_overlay = get_node_or_null("Overlay") as Control
 	_fx_layer = get_node_or_null("FxLayer") as Control
 	_bubble_layer = get_node_or_null("BubbleLayer") as Control
 	_ping_layer = get_node_or_null("PingLayer") as Control
-	_wheel = get_node_or_null("Wheel") as Control
-	_ring_overlay = get_node_or_null("Wheel/RingOverlay") as Control
-	_total_sectors_root = get_node_or_null("Wheel/TotalSectors") as Control
-	_projectile_sectors_root = get_node_or_null("Wheel/ProjectileSectors") as Control
-	_center_dial = get_node_or_null("Wheel/CenterDial") as PanelContainer
-	_center_icon = get_node_or_null("Wheel/CenterDial/CenterContent/CenterIcon") as TextureRect
-	_center_label = get_node_or_null("Wheel/CenterDial/CenterContent/CenterLabel") as Label
-	_total_projectile_icon = get_node_or_null("Wheel/TotalSectors/ProjectileSector/ProjectileContent/ProjectileIcon") as TextureRect
-	_total_projectile_label = get_node_or_null("Wheel/TotalSectors/ProjectileSector/ProjectileContent/ProjectileLabel") as Label
-	_cache_static_sectors()
-	_init_watch_styles()
-	_init_procedural_icons()
-	if _wheel != null:
-		_wheel.visible = false
-	if _ring_overlay != null:
-		_ring_overlay.draw.connect(_on_ring_overlay_draw)
+	_wheel = get_node_or_null("Wheel")
+	_bubble_style = EggWheelFormat.build_sector_style(EggWheelFormat.WATCH_BASE_COLOR, EggWheelFormat.WATCH_GOLD_COLOR, 2)
 	if _fx_layer != null:
 		_fx_layer.draw.connect(_on_fx_layer_draw)
 	if _ping_layer != null:
@@ -594,29 +503,6 @@ func _process(_delta: float) -> void:
 	tick_press_state()
 	tick_projectiles()
 #==signal_listeners==
-## 绘制怀表金环刻度与当前悬停扇区金弧高亮
-## @signal_listener
-func _on_ring_overlay_draw() -> void:
-	if _ring_overlay == null or not is_wheel_open():
-		return
-	var center: Vector2 = _resolve_local_wheel_center()
-	var outer_radius: float = minf(_ring_overlay.size.x, _ring_overlay.size.y) * 0.5 - 6.0
-	for tick_index: int in range(12):
-		var angle: float = float(tick_index) * (TAU / 12.0) - PI * 0.5
-		var inner_len: float = outer_radius - (10.0 if tick_index % 3 == 0 else 6.0)
-		var from_pt: Vector2 = center + Vector2(cos(angle), sin(angle)) * inner_len
-		var to_pt: Vector2 = center + Vector2(cos(angle), sin(angle)) * outer_radius
-		_ring_overlay.draw_line(from_pt, to_pt, WATCH_GOLD_SOFT_COLOR, 1.5, true)
-	var slot_count: int = get_wheel_slot_count()
-	if _hovered_slot < 0 or _hovered_slot >= slot_count:
-		return
-	var sector_center: Vector2 = get_wheel_slot_center(_hovered_slot) - _wheel.position
-	var dir: Vector2 = sector_center - center
-	if dir.length_squared() <= 1.0:
-		return
-	var mid_angle: float = dir.angle()
-	var half_span: float = (TAU / float(slot_count)) * 0.42
-	_ring_overlay.draw_arc(center, outer_radius - 2.0, mid_angle - half_span, mid_angle + half_span, 32, WATCH_GOLD_COLOR, 3.5, true)
 ## 绘制 FxLayer 上全部活跃程序化落地特效（按道具类型分支绘制蛋碎或番茄溅射）
 ## @signal_listener
 func _on_fx_layer_draw() -> void:
@@ -648,43 +534,11 @@ func _on_ping_layer_draw() -> void:
 		var fade: float = 1.0 - progress
 		var primary_radius: float = lerpf(6.0, 38.0, progress)
 		var secondary_radius: float = lerpf(2.0, 24.0, progress)
-		_ping_layer.draw_arc(center, primary_radius, 0.0, TAU, 32, Color(WATCH_GOLD_COLOR.r, WATCH_GOLD_COLOR.g, WATCH_GOLD_COLOR.b, fade * 0.92), 2.5, true)
+		_ping_layer.draw_arc(center, primary_radius, 0.0, TAU, 32, Color(EggWheelFormat.WATCH_GOLD_COLOR.r, EggWheelFormat.WATCH_GOLD_COLOR.g, EggWheelFormat.WATCH_GOLD_COLOR.b, fade * 0.92), 2.5, true)
 		_ping_layer.draw_arc(center, secondary_radius, 0.0, TAU, 24, Color(0.98, 0.94, 0.84, fade * 0.72), 1.5, true)
-		_ping_layer.draw_circle(center, 4.0 * (1.0 - progress * 0.5), Color(WATCH_GOLD_COLOR.r, WATCH_GOLD_COLOR.g, WATCH_GOLD_COLOR.b, fade))
+		_ping_layer.draw_circle(center, 4.0 * (1.0 - progress * 0.5), Color(EggWheelFormat.WATCH_GOLD_COLOR.r, EggWheelFormat.WATCH_GOLD_COLOR.g, EggWheelFormat.WATCH_GOLD_COLOR.b, fade))
 #==internal==
-## 缓存静态扇区节点引用
-## @side_effect
-func _cache_static_sectors() -> void:
-	_total_sectors.clear()
-	_projectile_sectors.clear()
-	var total_paths: Array[String] = ["Wheel/TotalSectors/PingSector", "Wheel/TotalSectors/EmoteSector", "Wheel/TotalSectors/ProjectileSector"]
-	for node_path: String in total_paths:
-		var node: PanelContainer = get_node_or_null(node_path) as PanelContainer
-		if node != null:
-			_total_sectors.append(node)
-	var proj_paths: Array[String] = ["Wheel/ProjectileSectors/EggSector", "Wheel/ProjectileSectors/TomatoSector"]
-	for proj_path: String in proj_paths:
-		var proj_node: PanelContainer = get_node_or_null(proj_path) as PanelContainer
-		if proj_node != null:
-			_projectile_sectors.append(proj_node)
-## 初始化怀表金环样式缓存
-## @side_effect
-func _init_watch_styles() -> void:
-	_sector_idle_style = _build_sector_style(SECTOR_IDLE_BG, SECTOR_IDLE_BORDER, 1)
-	_sector_active_style = _build_sector_style(SECTOR_ACTIVE_BG, WATCH_GOLD_COLOR, 2)
-	_bubble_style = _build_sector_style(WATCH_BASE_COLOR, WATCH_GOLD_COLOR, 2)
-## 初始化标点与表情的程序化 SVG 图标纹理
-## @side_effect
-func _init_procedural_icons() -> void:
-	_ping_icon_texture = _build_svg_texture(_PING_SVG)
-	_emote_icon_texture = _build_svg_texture(_EMOTE_SVG)
-	var ping_icon_rect: TextureRect = get_node_or_null("Wheel/TotalSectors/PingSector/PingContent/PingIcon") as TextureRect
-	if ping_icon_rect != null and _ping_icon_texture != null:
-		ping_icon_rect.texture = _ping_icon_texture
-	var emote_icon_rect: TextureRect = get_node_or_null("Wheel/TotalSectors/EmoteSector/EmoteContent/EmoteIcon") as TextureRect
-	if emote_icon_rect != null and _emote_icon_texture != null:
-		emote_icon_rect.texture = _emote_icon_texture
-## 打开指定类型轮盘并按视口钳位坐标
+## 打开指定类型轮盘并交由轮盘子场景按视口钳位到指针附近
 ## @side_effect
 func _open_wheel(wheel_kind: int, screen_pos: Vector2) -> void:
 	if _wheel == null:
@@ -698,9 +552,7 @@ func _open_wheel(wheel_kind: int, screen_pos: Vector2) -> void:
 			return
 	_open_wheel_kind = wheel_kind
 	_hovered_slot = _selection_before_open
-	var viewport_size: Vector2 = _resolve_viewport_size()
-	_wheel.position = _clamp_wheel_position(screen_pos, _wheel.size, viewport_size)
-	_wheel.visible = true
+	_wheel.open_at(screen_pos)
 	_refresh_wheel_visuals()
 	wheel_state_changed.emit(true, wheel_kind)
 ## 提交关闭时的悬停槽位变更并触发对应选定信号
@@ -728,211 +580,38 @@ func _reset_press_state() -> void:
 	_press_start_msec = 0.0
 	_press_screen_pos = Vector2.ZERO
 	_press_cancelled = false
-## 刷新轮盘可见分区、总轮盘投掷物同步、中心盘图标名称与高亮态
+## 刷新轮盘可见分区、总轮盘投掷物同步、中心盘图标名称与高亮态（转交轮盘子场景展示）
 ## @side_effect
 func _refresh_wheel_visuals() -> void:
-	_sync_total_projectile_slot_visuals()
-	if _total_sectors_root != null:
-		_total_sectors_root.visible = _open_wheel_kind != WHEEL_PROJECTILE
-	if _projectile_sectors_root != null:
-		_projectile_sectors_root.visible = _open_wheel_kind == WHEEL_PROJECTILE
-	_apply_sector_highlights()
-	_refresh_center_dial()
-	if _ring_overlay != null:
-		_ring_overlay.queue_redraw()
-## 同步总轮盘投掷物扇区的当前道具图标与名称
-## @side_effect
-func _sync_total_projectile_slot_visuals() -> void:
-	if _total_projectile_icon != null:
-		_total_projectile_icon.texture = _load_item_texture(_selected_item_id)
-	if _total_projectile_label != null:
-		_total_projectile_label.text = _item_display_name(_selected_item_id)
-## 按当前打开轮盘类型与悬停槽位刷新扇区高亮
-## @side_effect
-func _apply_sector_highlights() -> void:
-	var active_index: int = _hovered_slot if is_wheel_open() else _selected_behavior
-	if _open_wheel_kind == WHEEL_PROJECTILE:
-		_apply_group_highlights(_projectile_sectors, active_index)
+	if _wheel == null:
 		return
-	_apply_group_highlights(_total_sectors, active_index)
-## 为一组扇区节点应用选中金边与未选中降调样式
-## @side_effect
-func _apply_group_highlights(sectors: Array[PanelContainer], active_index: int) -> void:
-	for index: int in range(sectors.size()):
-		var sector: PanelContainer = sectors[index]
-		var is_active: bool = index == active_index
-		sector.modulate = SELECTED_SECTOR_MODULATE if is_active else UNSELECTED_SECTOR_MODULATE
-		var next_style: StyleBoxFlat = _sector_active_style if is_active else _sector_idle_style
-		if next_style != null:
-			sector.add_theme_stylebox_override(&"panel", next_style)
-## 刷新中心盘显示的当前项图标与名称
-## @side_effect
-func _refresh_center_dial() -> void:
-	if _center_label == null and _center_icon == null:
-		return
-	if _open_wheel_kind == WHEEL_PROJECTILE:
-		var item_idx: int = _hovered_slot if _is_valid_item_id(_hovered_slot) else _selected_item_id
-		_set_center_dial_content(_load_item_texture(item_idx), _item_display_name(item_idx))
-		return
-	var behavior_idx: int = _hovered_slot if (is_wheel_open() and _is_valid_behavior(_hovered_slot)) else _selected_behavior
-	match behavior_idx:
-		BEHAVIOR_PING:
-			_set_center_dial_content(_ping_icon_texture, "标点")
-		BEHAVIOR_EMOTE:
-			_set_center_dial_content(_emote_icon_texture, "表情")
-		_:
-			_set_center_dial_content(_load_item_texture(_selected_item_id), _item_display_name(_selected_item_id))
-## 更新中心盘图标与文本
-## @side_effect
-func _set_center_dial_content(icon_tex: Texture2D, title_text: String) -> void:
-	if _center_icon != null:
-		_center_icon.texture = icon_tex
-	if _center_label != null:
-		_center_label.text = title_text
+	_wheel.refresh(_open_wheel_kind, _hovered_slot, _selected_behavior, _selected_item_id)
 ## 获取当前毫秒时间戳（优先外部注入提供者，否则使用引擎时钟）
 ## @pure
 func _now_msec() -> float:
 	if _now_msec_provider.is_valid():
 		return float(_now_msec_provider.call())
 	return float(Time.get_ticks_msec())
-## 读取当前可视视口尺寸
-## @pure
-func _resolve_viewport_size() -> Vector2:
-	var viewport: Viewport = get_viewport()
-	if viewport == null:
-		return Vector2.ZERO
-	return viewport.get_visible_rect().size
-## 获取静态扇区节点；关闭或越界返回 null
-## @nullable_pure
-func _get_sector_node(wheel_kind: int, slot_index: int) -> Control:
-	if slot_index < 0:
-		return null
-	match wheel_kind:
-		WHEEL_TOTAL:
-			if slot_index >= _total_sectors.size():
-				return null
-			return _total_sectors[slot_index]
-		WHEEL_PROJECTILE:
-			if slot_index >= _projectile_sectors.size():
-				return null
-			return _projectile_sectors[slot_index]
-		_:
-			return null
-## 计算静态扇区节点的屏幕中心坐标
-## @pure
-func _compute_sector_screen_center(sector: Control) -> Vector2:
-	var accum: Vector2 = sector.size * 0.5
-	var cursor: Node = sector
-	while cursor != null and cursor != _wheel:
-		var ctrl: Control = cursor as Control
-		if ctrl != null:
-			accum += ctrl.position
-		cursor = cursor.get_parent()
-	if _wheel != null:
-		accum += _wheel.position
-	return accum
-## 解析轮盘内环中心（轮盘本地坐标）
-## @pure
-func _resolve_local_wheel_center() -> Vector2:
-	if _center_dial != null:
-		return _center_dial.position + _center_dial.size * 0.5
-	if _wheel != null:
-		return _wheel.size * 0.5
-	return Vector2.ZERO
-## 解析内环死区中心（屏幕坐标）
-## @pure
-func _resolve_dead_zone_center() -> Vector2:
-	if _wheel == null:
-		return Vector2.ZERO
-	return _wheel.position + _resolve_local_wheel_center()
-## 解析内环死区半径（读取静态中心盘尺寸）
-## @pure
-func _resolve_dead_zone_radius() -> float:
-	if _center_dial == null:
-		return DEFAULT_DEAD_ZONE_RADIUS
-	return maxf(8.0, minf(_center_dial.size.x, _center_dial.size.y) * 0.5)
 ## 返回当前打开轮盘对应的已选定槽位（用于内环死区保持当前项）
 ## @pure
 func _current_selected_slot_for_open_wheel() -> int:
 	if _open_wheel_kind == WHEEL_PROJECTILE:
 		return _selected_item_id
 	return _selected_behavior
-## 按指针相对内环中心的角度与静态扇区坐标匹配最近角扇区
-## @pure
-func _resolve_slot_by_angle(screen_pos: Vector2, dead_zone_center: Vector2) -> int:
-	var pointer_dir: Vector2 = (screen_pos - dead_zone_center).normalized()
-	if pointer_dir.length_squared() <= 0.0:
-		return _current_selected_slot_for_open_wheel()
-	var slot_count: int = get_wheel_slot_count()
-	var best_slot: int = -1
-	var best_dot: float = -2.0
-	for slot_index: int in range(slot_count):
-		var slot_dir: Vector2 = (get_wheel_slot_center(slot_index) - dead_zone_center).normalized()
-		var dot_val: float = pointer_dir.dot(slot_dir)
-		if dot_val > best_dot:
-			best_dot = dot_val
-			best_slot = slot_index
-	return best_slot
 ## 构造总轮盘槽位强类型描述
 ## @pure
 func _build_total_slot_descriptor(slot_index: int, center: Vector2) -> WheelSlotDescriptor:
 	match slot_index:
 		BEHAVIOR_PING:
-			return WheelSlotDescriptor.new(slot_index, BEHAVIOR_PING, 0, &"ping", PING_ICON_PATH, center)
+			return WheelSlotDescriptor.new(slot_index, BEHAVIOR_PING, 0, &"ping", EggWheelFormat.PING_ICON_PATH, center)
 		BEHAVIOR_EMOTE:
-			return WheelSlotDescriptor.new(slot_index, BEHAVIOR_EMOTE, 0, &"emote", EMOTE_ICON_PATH, center)
+			return WheelSlotDescriptor.new(slot_index, BEHAVIOR_EMOTE, 0, &"emote", EggWheelFormat.EMOTE_ICON_PATH, center)
 		_:
-			return WheelSlotDescriptor.new(slot_index, BEHAVIOR_PROJECTILE, _selected_item_id, _item_label_key(_selected_item_id), _item_texture_path(_selected_item_id), center)
+			return WheelSlotDescriptor.new(slot_index, BEHAVIOR_PROJECTILE, _selected_item_id, EggWheelFormat.item_label_key(_selected_item_id), EggWheelFormat.item_texture_path(_selected_item_id), center)
 ## 构造投掷物子轮盘槽位强类型描述
 ## @pure
 func _build_projectile_slot_descriptor(slot_index: int, center: Vector2) -> WheelSlotDescriptor:
-	return WheelSlotDescriptor.new(slot_index, BEHAVIOR_PROJECTILE, slot_index, _item_label_key(slot_index), _item_texture_path(slot_index), center)
-## 读取占位道具预置贴图；资源不存在或不可加载时返回 null
-## @nullable_pure
-func _load_item_texture(item_id: int) -> Texture2D:
-	var texture_path: String = _item_texture_path(item_id)
-	if not ResourceLoader.exists(texture_path):
-		return null
-	var resource: Resource = load(texture_path)
-	return resource as Texture2D
-## 采样区域内的随机散射偏移（在矩形半宽/半高内均匀随机；注入 provider 时返回偏移按矩形边界逐轴钳位）
-## @side_effect
-func _sample_scatter_offset(scatter_area: Vector2) -> Vector2:
-	var half_width: float = maxf(0.0, scatter_area.x * 0.5 - SCATTER_AREA_MARGIN)
-	var half_height: float = maxf(0.0, scatter_area.y * 0.5 - SCATTER_AREA_MARGIN)
-	if _landing_random_provider.is_valid():
-		var provided: Variant = _landing_random_provider.call()
-		if provided is Vector2:
-			var provided_offset: Vector2 = provided as Vector2
-			return Vector2(clampf(provided_offset.x, -half_width, half_width), clampf(provided_offset.y, -half_height, half_height))
-		return Vector2.ZERO
-	return Vector2(_rng.randf_range(-half_width, half_width), _rng.randf_range(-half_height, half_height))
-## 计算落点：在目标区域矩形内随机取一点并限定在非负屏幕域内
-## @side_effect
-func _resolve_final_landing_point(to_screen: Vector2, scatter_area: Vector2) -> Vector2:
-	var offset_vec: Vector2 = _sample_scatter_offset(scatter_area)
-	var final_target: Vector2 = to_screen + offset_vec
-	return Vector2(maxf(0.0, final_target.x), maxf(0.0, final_target.y))
-## 采样飞行弧线偏移系数（钳位在 [-1.0, 1.0]）
-## @side_effect
-func _sample_flight_offset_coeff() -> float:
-	if _flight_random_provider.is_valid():
-		var provided: Variant = _flight_random_provider.call()
-		if provided is float or provided is int:
-			return clampf(float(provided), -1.0, 1.0)
-		return 0.0
-	return _rng.randf_range(-1.0, 1.0)
-## 计算抛射物飞行的二次贝塞尔控制点；起终点重合时返回起点坐标（防 NaN）
-## @side_effect
-func _resolve_flight_control_point(from_screen: Vector2, to_screen: Vector2) -> Vector2:
-	var delta_vec: Vector2 = to_screen - from_screen
-	if delta_vec.length_squared() <= 0.0:
-		return from_screen
-	var dir: Vector2 = delta_vec.normalized()
-	var normal: Vector2 = Vector2(-dir.y, dir.x)
-	var midpoint: Vector2 = (from_screen + to_screen) * 0.5
-	var coeff: float = _sample_flight_offset_coeff()
-	return midpoint + normal * coeff * FLIGHT_ARC_OFFSET_RADIUS
+	return WheelSlotDescriptor.new(slot_index, BEHAVIOR_PROJECTILE, slot_index, EggWheelFormat.item_label_key(slot_index), EggWheelFormat.item_texture_path(slot_index), center)
 ## 登记插件视觉补间并剔除已失效引用
 ## @internal
 func _track_visual_tween(tween: Tween) -> Tween:
@@ -963,7 +642,7 @@ func _launch_projectile(item_id: int, from_screen: Vector2, to_screen: Vector2) 
 	projectile.position = from_screen - half_size
 	projectile.scale = Vector2.ONE * PROJECTILE_ENTRY_SCALE
 	_overlay.add_child(projectile)
-	var control_point: Vector2 = _resolve_flight_control_point(from_screen, to_screen)
+	var control_point: Vector2 = _flight.resolve_flight_control_point(from_screen, to_screen)
 	_last_flight_control_point = control_point
 	var spin_target: float = TAU if to_screen.x >= from_screen.x else -TAU
 	var entry_scale_duration: float = FLIGHT_DURATION * PROJECTILE_ENTRY_SCALE_RATIO
@@ -1078,7 +757,7 @@ func _update_fx_progress(progress_value: float, fx_node: Control) -> void:
 ## 构建抛射物节点：优先使用预置 svg 贴图，资源不可加载时回退为程序化色块
 ## @side_effect
 func _build_projectile(item_id: int) -> Control:
-	var texture: Texture2D = _load_item_texture(item_id)
+	var texture: Texture2D = EggWheelFormat.load_item_texture(item_id)
 	if texture == null:
 		return _build_fallback_projectile(item_id)
 	var sprite: TextureRect = TextureRect.new()
@@ -1092,7 +771,7 @@ func _build_projectile(item_id: int) -> Control:
 ## @side_effect
 func _build_fallback_projectile(item_id: int) -> Control:
 	var rect: ColorRect = ColorRect.new()
-	rect.color = _fallback_color(item_id)
+	rect.color = EggWheelFormat.fallback_color(item_id)
 	rect.size = FALLBACK_SIZE
 	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return rect
@@ -1130,52 +809,6 @@ static func _is_valid_batch_count(count: int) -> bool:
 ## @pure
 static func _is_valid_screen_point(point: Vector2) -> bool:
 	return point.x >= 0.0 and point.y >= 0.0
-## 占位道具 id 对应的预置贴图路径
-## @pure
-static func _item_texture_path(item_id: int) -> String:
-	match item_id:
-		0:
-			return EGG_TEXTURE_PATH
-		_:
-			return TOMATO_TEXTURE_PATH
-## 占位道具 id 对应的槽位语义键
-## @pure
-static func _item_label_key(item_id: int) -> StringName:
-	match item_id:
-		0:
-			return &"projectile_egg"
-		_:
-			return &"projectile_tomato"
-## 占位道具 id 对应的中文显示名
-## @pure
-static func _item_display_name(item_id: int) -> String:
-	match item_id:
-		0:
-			return "蛋"
-		_:
-			return "番茄"
-## 占位道具 id 对应的兜底颜色
-## @pure
-static func _fallback_color(item_id: int) -> Color:
-	return EGG_FALLBACK_COLOR if item_id == 0 else TOMATO_FALLBACK_COLOR
-## 构建扇区/气泡用的怀表风 StyleBoxFlat
-## @pure
-static func _build_sector_style(bg_color: Color, border_color: Color, border_width: int) -> StyleBoxFlat:
-	var style: StyleBoxFlat = StyleBoxFlat.new()
-	style.bg_color = bg_color
-	style.border_color = border_color
-	style.set_border_width_all(border_width)
-	style.set_corner_radius_all(14)
-	style.set_content_margin_all(6.0)
-	return style
-## 从内联 SVG 字符串构造纹理；失败时返回 null
-## @nullable_pure
-static func _build_svg_texture(svg_markup: String) -> Texture2D:
-	var img: Image = Image.new()
-	var err: Error = img.load_svg_from_string(svg_markup)
-	if err != OK:
-		return null
-	return ImageTexture.create_from_image(img)
 ## 立即清空指定层下的全部子节点
 static func _clear_layer_children(layer_node: Control) -> void:
 	if layer_node == null:
@@ -1198,13 +831,4 @@ static func _clear_layer_child(child: Node, layer_node: Control) -> void:
 static func _resolve_scatter_area_size(scatter_area_size: Vector2) -> Vector2:
 	if scatter_area_size.x > 0.0 and scatter_area_size.y > 0.0:
 		return scatter_area_size
-	return DEFAULT_SCATTER_AREA_SIZE
-## 按视口尺寸钳位轮盘左上角坐标，使其中心尽量对齐指针且不越界
-## @pure
-static func _clamp_wheel_position(screen_pos: Vector2, wheel_size: Vector2, viewport_size: Vector2) -> Vector2:
-	var desired: Vector2 = screen_pos - wheel_size * 0.5
-	if viewport_size.x <= 0.0 or viewport_size.y <= 0.0:
-		return Vector2(maxf(0.0, desired.x), maxf(0.0, desired.y))
-	var max_x: float = maxf(0.0, viewport_size.x - wheel_size.x)
-	var max_y: float = maxf(0.0, viewport_size.y - wheel_size.y)
-	return Vector2(clampf(desired.x, 0.0, max_x), clampf(desired.y, 0.0, max_y))
+	return EggFlightSolver.DEFAULT_SCATTER_AREA_SIZE

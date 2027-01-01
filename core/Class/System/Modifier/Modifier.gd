@@ -1,7 +1,7 @@
 ## 具体修饰器基类
 ## 修饰器有多种来源，一种在官方以内部资源形式挂载在ItemData上，另一种被buff动态加载到Item实例上。
 ## 修饰器通常复用同一个资源。这包括使用同一份ItemData的Item或同一Buff附加修饰器。
-## 因此，修饰器资源本身不保存运行时状态。可以通过process返回值向CommandModifiers上传运行时上下文。
+## 因此，修饰器资源本身不保存运行时状态。可通过委托函数的上下文参数或主处理方法返回值上传运行时信息。
 extends Resource
 class_name Modifier
 
@@ -9,14 +9,20 @@ class_name Modifier
 func init(_source: Item) -> void:
 	pass
 
-## 主处理方法，应用修饰器效果。
-## @param context 命令上下文
-## @param state 游戏状态
-## @param modifier_ctx 传入的修饰器上下文（用于外部传入初始状态或供修饰器修改）
-## @param creator 挂载此修饰器的 Item（通常为 Card）
-## @return 处理后的 ModifierContext（通常直接返回修改后的 modifier_ctx）
-func process(_context: CommandContext, _state: GameState, modifier_ctx: ModifierContext, _creator: Item) -> ModifierContext:
-	return modifier_ctx  # 默认不做任何修改
+## 委托函数：由 ModifierHandler 调用；默认把主处理方法的返回值写入上下文命令缓存。
+## 高级开发者可覆写本函数以使用完整自定义控制（直接使用 ModifierContext、自管可执行状态机）。
+## @side_effect
+func handle(command_ctx: CommandContext, state: GameState, context: ModifierContext, creator: Item) -> void:
+	var commands: Array[BehaviorCommand] = apply(command_ctx, state, creator)
+	for command: BehaviorCommand in commands:
+		context.add_command(command)
+	if not commands.is_empty():
+		context.set_work_flag(ModifierContext.COMMAND_SENT)
+
+## 主处理方法：对 mod 隐藏 ModifierContext；返回本次要发送的命令列表。
+## @pure
+func apply(_command_ctx: CommandContext, _state: GameState, _creator: Item) -> Array[BehaviorCommand]:
+	return []
 
 ## 辅助方法：检查时机并执行前置检查（挂载者是否为 Card，以及时机是否匹配）
 ## @param timing 时机枚举（来自 RuleModifierTiming.Timing）
@@ -25,10 +31,3 @@ func process(_context: CommandContext, _state: GameState, modifier_ctx: Modifier
 ## @return 若检查通过则返回 true，否则 false
 func _check_timing(timing: int, ctx: CommandContext, creator: Item) -> bool:
 	return RuleModifierTiming.check(ctx, creator, timing)
-
-## 辅助方法：将命令加入修饰器上下文的待发送队列，并自动设置 COMMAND_SENT 标志
-## @param command 要发送的命令
-## @param modifier_ctx 要修改的 ModifierContext
-func _send_command(command: BehaviorCommand, modifier_ctx: ModifierContext) -> void:
-	modifier_ctx.add_command(command)
-	modifier_ctx.set_work_flag(ModifierContext.COMMAND_SENT)

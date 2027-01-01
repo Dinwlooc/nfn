@@ -8,24 +8,22 @@ extends Modifier
 
 ## 技能阶段：对技能目标玩家施加燃烧
 ## @side_effect
-func process(ctx: CommandContext, _state: GameState, modifier_ctx: ModifierContext, creator: Item) -> ModifierContext:
-	if RuleModifierRuntime.should_skip(modifier_ctx):
-		return modifier_ctx
+func apply(ctx: CommandContext, _state: GameState, creator: Item) -> Array[BehaviorCommand]:
+	var commands: Array[BehaviorCommand] = []
 	if not (creator is Card):
-		return modifier_ctx.set_error(ModifierContext.ERR_INVALID_TARGET)
+		return commands
 	if not RuleModifierTiming.is_skill_phase(ctx, creator):
-		return modifier_ctx
+		return commands
 	var skill_ctx: SkillCommand.Context = ctx as SkillCommand.Context
 	if skill_ctx.target_players.is_empty():
-		return modifier_ctx
+		return commands
 	var burn_data: BuffData = GlobalConfig.load_resource(&"buffs", burn_key) as BuffData
 	if not burn_data:
-		return modifier_ctx
+		return commands
 	var source_card: Card = creator as Card
 	var source_player: Player = source_card.get_player()
 	for target_player: Player in skill_ctx.target_players:
 		if not target_player:
 			continue
-		_send_command(BuffApi.build_apply_buff(target_player, burn_data, burn_stacks, source_card, source_player), modifier_ctx)
-	return modifier_ctx
-
+		commands.append(BuffApi.build_apply_buff(target_player, burn_data, burn_stacks, source_card, source_player))
+	return commands

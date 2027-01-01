@@ -16,7 +16,7 @@ var locked: bool = false
 ## 本 Buff 管理的属性修饰键记录
 var managed_attribute_keys: Array[AttributeModifierKey] = []
 ## 本 Buff 已挂载的命令修饰器槽位
-var mounted_slots: Array[CommandModifiers.ModifierSlot] = []
+var mounted_handlers: Array[CommandModifiers.ModifierHandler] = []
 
 ## 构造：绑定 Buff 数据
 func _init(p_data: BuffData = null) -> void:
@@ -38,22 +38,22 @@ func on_apply() -> void:
 	for modifier: Modifier in data.command_modifiers:
 		if modifier == null:
 			continue
-		var slot: CommandModifiers.ModifierSlot = host_item.command_modifiers.mount(modifier, true)
-		if slot == null:
+		var handler: CommandModifiers.ModifierHandler = host_item.command_modifiers.mount(modifier, true)
+		if handler == null:
 			continue
-		mounted_slots.append(slot)
-		if slot.ref_count == 1:
+		mounted_handlers.append(handler)
+		if handler.ref_count == 1:
 			modifier.init(host_item)
 
-## 移除时卸载全部命令修饰器槽位并撤销本 Buff 管理的属性修饰键
+## 移除时卸载全部命令修饰器句柄并撤销本 Buff 管理的属性修饰键
 ## @hook @side_effect
 func on_remove() -> void:
-	var slots_to_unmount: Array[CommandModifiers.ModifierSlot] = []
-	slots_to_unmount.assign(mounted_slots)
-	mounted_slots.clear()
+	var handlers_to_unmount: Array[CommandModifiers.ModifierHandler] = []
+	handlers_to_unmount.assign(mounted_handlers)
+	mounted_handlers.clear()
 	if host_item != null and host_item.command_modifiers != null:
-		for slot: CommandModifiers.ModifierSlot in slots_to_unmount:
-			host_item.command_modifiers.unmount(slot)
+		for handler: CommandModifiers.ModifierHandler in handlers_to_unmount:
+			host_item.command_modifiers.unmount(handler)
 	if host_item != null:
 		for key: AttributeModifierKey in managed_attribute_keys:
 			host_item.attributeModifiers.remove_modifier(key.attribute, key.modifier_type, key.modifier_name)

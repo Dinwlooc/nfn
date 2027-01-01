@@ -64,10 +64,18 @@ class StateAppearance:
 @onready var vertical_name_label: Label = $VerticalName
 ## 主图标
 @onready var texture_rect: TextureRect = $CenterContainer/TextureRect
-## 消耗标签
+## 消耗数值标签
 @onready var cost_label: Label = $Cost
-## 伤害数值标签
+## 消耗图标节点（行动点同款黄球）
+@onready var cost_orb: Panel = $CostOrb
+## 消耗修正差值标签
+@onready var cost_delta_label: Label = $CostDelta
+## 威力数值标签
 @onready var damage_label: Label = $Damage
+## 威力图标节点（拼点同款雷电徽标）
+@onready var power_icon: TextureRect = $PowerIcon
+## 威力修正差值标签
+@onready var power_delta_label: Label = $PowerDelta
 ## 描述标签
 @onready var description_label: Label = $DescriptionClip/Description
 ## 卡名标签
@@ -161,6 +169,16 @@ const FLIP_BUFFER_WINDOW: float = 0.2
 const DESCRIPTION_FONT_STEP: int = 4
 ## 描述滚轮单格的滚动距离（卡面空间像素）
 const DESCRIPTION_SCROLL_STEP: float = 6.0
+## 属性可用态数值色
+const VALUE_TEXT_COLOR: Color = Color(0.95, 0.98, 1.0, 1.0)
+## 属性不可用态数值色
+const DISABLED_TEXT_COLOR: Color = Color(0.62, 0.7, 0.8, 0.55)
+## 属性不可用态图标透明度
+const DISABLED_ICON_ALPHA: float = 0.32
+## 修正增益差值色（沿用拼点天平增益绿）
+const DELTA_GAIN_COLOR: Color = Color(0.45, 1.35, 0.55, 1.0)
+## 修正减益差值色（沿用拼点天平减益红）
+const DELTA_LOSS_COLOR: Color = Color(1.35, 0.45, 0.45, 1.0)
 
 #==lifecycle==
 ## 就绪：缓存样式并接线按钮。
@@ -247,6 +265,12 @@ func reset() -> void:
 	texture_rect.texture = null
 	cost_label.text = ""
 	damage_label.text = ""
+	cost_delta_label.text = ""
+	power_delta_label.text = ""
+	cost_label.remove_theme_color_override(&"font_color")
+	damage_label.remove_theme_color_override(&"font_color")
+	cost_orb.modulate = Color.WHITE
+	power_icon.modulate = Color.WHITE
 	description_label.text = ""
 	_description_scrollable = false
 	_description_scroll = 0.0
@@ -365,7 +389,11 @@ func _apply_face_visibility(face_up: bool) -> void:
 		name_label,
 		description_label,
 		cost_label,
+		cost_orb,
+		cost_delta_label,
 		damage_label,
+		power_icon,
+		power_delta_label,
 	]
 	for node: CanvasItem in front_nodes:
 		if node:
@@ -387,16 +415,7 @@ func _refresh_ui() -> void:
 	_current_type = data.get_card_type()
 	var can_show_front: bool = has_render_key()
 	texture_rect.texture = get_item_main_icon(data.name) if can_show_front else null
-	match _current_type:
-		GlobalConstants.DefaultCard.DEFENCE:
-			cost_label.text = "/"
-			damage_label.text = "威力" + str(data.modified_power)
-		GlobalConstants.DefaultCard.SPELL:
-			cost_label.text = "消耗" + str(data.modified_cost)
-			damage_label.text = "/"
-		_:
-			cost_label.text = "消耗" + str(data.modified_cost)
-			damage_label.text = "威力" + str(data.modified_power)
+	_refresh_attribute_badges(data)
 	description_label.text = get_description(data.name)
 	_fit_description()
 	name_label.text = get_real_name(data.name)
@@ -411,6 +430,40 @@ func _refresh_ui() -> void:
 	_applied_state = initial_state
 	_apply_appearance_immediate(_compute_state_appearance(initial_state))
 	render_update()
+## 刷新属性徽章：按卡牌类型写入消耗与威力的数值、图标明暗和修正差值。
+## @delegates(_apply_badge)
+func _refresh_attribute_badges(data: HandCardPack) -> void:
+	var is_defence: bool = _current_type == GlobalConstants.DefaultCard.DEFENCE
+	var is_spell: bool = _current_type == GlobalConstants.DefaultCard.SPELL
+	_apply_badge(cost_orb, cost_label, cost_delta_label, data.modified_cost, data.cost, not is_defence, false)
+	_apply_badge(power_icon, damage_label, power_delta_label, data.modified_power, data.power, not is_spell, true)
+## 写入单枚属性徽章：可用态显示数值与修正差值，不可用态置灰并显示破折号。
+## @internal
+func _apply_badge(
+	icon_node: CanvasItem,
+	value_label: Label,
+	delta_label: Label,
+	modified_value: int,
+	base_value: int,
+	available: bool,
+	higher_is_better: bool
+) -> void:
+	if not available:
+		icon_node.modulate = Color(1.0, 1.0, 1.0, DISABLED_ICON_ALPHA)
+		value_label.text = "—"
+		value_label.add_theme_color_override(&"font_color", DISABLED_TEXT_COLOR)
+		delta_label.text = ""
+		return
+	icon_node.modulate = Color.WHITE
+	value_label.text = str(modified_value)
+	value_label.add_theme_color_override(&"font_color", VALUE_TEXT_COLOR)
+	var delta: int = modified_value - base_value
+	delta_label.text = ""
+	if delta == 0:
+		return
+	var is_gain: bool = (delta > 0) == higher_is_better
+	delta_label.add_theme_color_override(&"font_color", DELTA_GAIN_COLOR if is_gain else DELTA_LOSS_COLOR)
+	delta_label.text = ("+%d" % delta) if delta > 0 else str(delta)
 ## 离开手牌区时归一化正反朝向：有渲染键则翻回正面，无渲染键则直接保持背面与 scale.x=1。
 ## @internal
 func _normalize_face_outside_hand() -> void:
@@ -533,7 +586,7 @@ func _set_vertical_name_visible(visible_flag: bool) -> void:
 		return
 	_applied_vertical_name_visible = visible_flag
 	vertical_name_label.visible = visible_flag
-## 确保 Buff 显示条存在（固定于卡面右上角，槽位尺寸固定不撑开卡面）
+## 确保 Buff 显示条存在（嵌于卡面顶部状态檐，底边 y=19，向上生长，槽位尺寸固定不撑开卡面）
 ## @internal
 func _ensure_buff_bar() -> void:
 	_buff_bar = get_node_or_null(^"Button/BuffBar") as BuffBar

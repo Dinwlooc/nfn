@@ -108,6 +108,7 @@ const DefenceAnimationManager = preload("DefenceAnimationManager.gd")
 const DefencePreviewManager = preload("DefencePreviewManager.gd")
 ## 守区预览预测助手脚本
 const DefencePreviewForecast = preload("DefencePreviewForecast.gd")
+const DefenceOverlayLayout = preload("DefenceOverlayLayout.gd")
 ## 徽标模块脚本
 const CompactBadges = preload("modules/compact_badges/compact_badges.gd")
 ## 天平模块脚本
@@ -122,14 +123,6 @@ const MoraleComet = preload("modules/morale_comet/morale_comet.gd")
 const StatusConstants = preload("res://resource/default/assets/Area/areaface/PlayerStatus/StatusConstants.gd")
 ## 补间动画时长（秒）
 const TWEEN_TIME: float = 0.2
-## 预览牌参考尺寸（节点尺寸未初始化时回落，真实牌 145×220）
-const PREVIEW_CARD_SIZE_FALLBACK: Vector2 = Vector2(145.0, 220.0)
-## 顶部禁区比例（相对视口高度）
-const PREVIEW_TOP_BAND_RATIO: float = 0.15
-## 底部禁区比例（相对视口高度）
-const PREVIEW_BOTTOM_BAND_RATIO: float = 0.25
-## 预览徽标与牌面之间的水平间距（像素）
-const PREVIEW_BADGE_GAP_X: float = 16.0
 ## 手牌按钮区顶边相对视口高度的锚点比例（来自 main_game.tscn）
 const PREVIEW_HAND_TOP_ANCHOR_RATIO: float = 0.782
 ## 手牌按钮区顶边固定偏移之和（main_game 9.726 + areaface_hand 10.0）
@@ -152,14 +145,6 @@ const PREVIEW_BALANCE_Y_OFFSET: float = -66.0
 const PREVIEW_DAMAGE_Y_OFFSET: float = 60.0
 ## 玩家显示名最大字符数（超出截断并补省略号，防止吃掉尾部数值）
 const PREVIEW_MAX_NAME_CHARS: int = 6
-## 预览面板相对视口边缘与禁区线的留白（像素）
-const PREVIEW_EDGE_MARGIN: float = 8.0
-## 面板之间的最小安全间距（像素）
-const PREVIEW_BLOCK_GAP: float = 8.0
-## 布局搜索步长（像素）
-const PREVIEW_LAYOUT_STEP: float = 8.0
-## 布局候选每轴扫描步数
-const PREVIEW_LAYOUT_SCAN: int = 48
 ## 层视差换算工具
 const LayerParallax = preload("res://core/Class/Face/Utils/LayerParallax.gd")
 ## 视差深度系数
@@ -1128,28 +1113,19 @@ func _hide_duel_impact() -> void:
 		return
 	_duel_impact.reset_impact()
 	_duel_impact.visible = false
-## 把顶/次牌矩形换算为布局障碍并返回合并副本。
-## @pure
-func _merge_obstacles(base: Array[Rect2], extra: Array[Rect2]) -> Array[Rect2]:
-	var out: Array[Rect2] = []
-	for rect: Rect2 in base:
-		out.append(rect)
-	for rect: Rect2 in extra:
-		out.append(rect)
-	return out
 ## 按预览参数计算牌矩形（含顶牌 ±FLOAT_AMPLITUDE 浮动包络）并放置徽标、天平、伤害 rig 与箭头。
 ## @internal
 func _layout_overlay(top_item: RenderItem, second_item: RenderItem, preview: DefenceAnimationManager.PreviewParams, forecast: DefencePreviewForecast.Forecast, display: DuelDisplayState) -> bool:
-	var top_size: Vector2 = _resolve_card_size(top_item)
-	_cached_top_card_rect = _compute_card_rect(preview.top_global, top_size, preview.top_scale)
-	var top_envelope: Rect2 = _expand_float_envelope(_cached_top_card_rect)
+	var top_size: Vector2 = DefenceOverlayLayout.resolve_card_size(top_item)
+	_cached_top_card_rect = DefenceOverlayLayout.compute_card_rect(preview.top_global, top_size, preview.top_scale)
+	var top_envelope: Rect2 = DefenceOverlayLayout.expand_float_envelope(_cached_top_card_rect)
 	var show_second: bool = preview.has_second and forecast.has_second and second_item != null
-	_cached_second_card_rect = _compute_card_rect(preview.second_global, _resolve_card_size(second_item), preview.second_scale) if show_second else Rect2()
-	var second_envelope: Rect2 = _expand_float_envelope(_cached_second_card_rect) if show_second else Rect2()
+	_cached_second_card_rect = DefenceOverlayLayout.compute_card_rect(preview.second_global, DefenceOverlayLayout.resolve_card_size(second_item), preview.second_scale) if show_second else Rect2()
+	var second_envelope: Rect2 = DefenceOverlayLayout.expand_float_envelope(_cached_second_card_rect) if show_second else Rect2()
 	var show_arrow: bool = show_second and forecast.is_duel
 	_update_suppression_arrow(_cached_top_card_rect, show_arrow)
 	var view_size: Vector2 = _get_view_size()
-	var safe: Rect2 = _safe_vertical_bounds(view_size)
+	var safe: Rect2 = DefenceOverlayLayout.safe_vertical_bounds(view_size)
 	var obstacles: Array[Rect2] = [top_envelope]
 	if show_second:
 		obstacles.append(second_envelope)
@@ -1170,7 +1146,7 @@ func _layout_single_card(display: DuelDisplayState, safe: Rect2, obstacles: Arra
 		if not column_right_ok:
 			return false
 		badge_prefer_right = false
-	var all_obstacles: Array[Rect2] = _merge_obstacles(obstacles, placed)
+	var all_obstacles: Array[Rect2] = DefenceOverlayLayout.merge_obstacles(obstacles, placed)
 	return _place_badge(_top_badge, _cached_top_card_rect, badge_prefer_right, all_obstacles, safe, placed)
 ## 单牌左列/右列尝试：OwnerBadge 在上、DamageRig 在其下（间距 8px），整列垂直居中牌心并夹入安全区。
 ## @internal
@@ -1184,28 +1160,28 @@ func _try_single_column(place_right: bool, display: DuelDisplayState, safe: Rect
 		damage_size = _damage_rig.size
 	var total_h: float = owner_size.y
 	if display.show_damage:
-		total_h += PREVIEW_BLOCK_GAP + damage_size.y
+		total_h += DefenceOverlayLayout.PREVIEW_BLOCK_GAP + damage_size.y
 	if total_h > safe.size.y:
 		return false
 	var col_top: float = clampf(card_rect.get_center().y - total_h * 0.5, safe.position.y, safe.end.y - total_h)
-	var owner_x: float = (card_rect.end.x + PREVIEW_BADGE_GAP_X) if place_right else (card_rect.position.x - PREVIEW_BADGE_GAP_X - owner_size.x)
+	var owner_x: float = (card_rect.end.x + DefenceOverlayLayout.PREVIEW_BADGE_GAP_X) if place_right else (card_rect.position.x - DefenceOverlayLayout.PREVIEW_BADGE_GAP_X - owner_size.x)
 	var owner_rect: Rect2 = Rect2(Vector2(owner_x, col_top), owner_size)
-	if not _is_rect_inside(owner_rect, safe):
+	if not DefenceOverlayLayout.is_rect_inside(owner_rect, safe):
 		return false
-	if _rect_hits_any(owner_rect, obstacles, PREVIEW_BLOCK_GAP):
+	if DefenceOverlayLayout.rect_hits_any(owner_rect, obstacles, DefenceOverlayLayout.PREVIEW_BLOCK_GAP):
 		return false
 	if not display.show_damage:
 		_owner_badge.position = owner_rect.position
 		placed.append(owner_rect)
 		return true
-	var damage_x: float = (card_rect.end.x + PREVIEW_BADGE_GAP_X) if place_right else (card_rect.position.x - PREVIEW_BADGE_GAP_X - damage_size.x)
-	var damage_rect: Rect2 = Rect2(Vector2(damage_x, col_top + owner_size.y + PREVIEW_BLOCK_GAP), damage_size)
-	if not _is_rect_inside(damage_rect, safe):
+	var damage_x: float = (card_rect.end.x + DefenceOverlayLayout.PREVIEW_BADGE_GAP_X) if place_right else (card_rect.position.x - DefenceOverlayLayout.PREVIEW_BADGE_GAP_X - damage_size.x)
+	var damage_rect: Rect2 = Rect2(Vector2(damage_x, col_top + owner_size.y + DefenceOverlayLayout.PREVIEW_BLOCK_GAP), damage_size)
+	if not DefenceOverlayLayout.is_rect_inside(damage_rect, safe):
 		return false
-	if _rect_hits_any(damage_rect, obstacles, PREVIEW_BLOCK_GAP):
+	if DefenceOverlayLayout.rect_hits_any(damage_rect, obstacles, DefenceOverlayLayout.PREVIEW_BLOCK_GAP):
 		return false
 	var owner_obstacle: Array[Rect2] = [owner_rect]
-	if _rect_hits_any(damage_rect, owner_obstacle, PREVIEW_BLOCK_GAP):
+	if DefenceOverlayLayout.rect_hits_any(damage_rect, owner_obstacle, DefenceOverlayLayout.PREVIEW_BLOCK_GAP):
 		return false
 	_owner_badge.position = owner_rect.position
 	_damage_rig.position = damage_rect.position
@@ -1225,16 +1201,16 @@ func _layout_two_cards(display: DuelDisplayState, safe: Rect2, obstacles: Array[
 			if not _place_duel_damage_rig(mid, safe, obstacles, placed):
 				return false
 	var top_prefer_right: bool = top_rect.get_center().x >= second_rect.get_center().x
-	var top_obstacles: Array[Rect2] = _merge_obstacles(obstacles, placed)
+	var top_obstacles: Array[Rect2] = DefenceOverlayLayout.merge_obstacles(obstacles, placed)
 	if not _place_badge(_top_badge, top_rect, top_prefer_right, top_obstacles, safe, placed):
 		return false
 	if not _place_owner_badge(safe, obstacles, placed):
 		return false
 	if display.show_damage and not display.show_balance:
-		var damage_obstacles: Array[Rect2] = _merge_obstacles(obstacles, placed)
+		var damage_obstacles: Array[Rect2] = DefenceOverlayLayout.merge_obstacles(obstacles, placed)
 		if not _place_side_damage_rig(safe, damage_obstacles, placed):
 			return false
-	var second_obstacles: Array[Rect2] = _merge_obstacles(obstacles, placed)
+	var second_obstacles: Array[Rect2] = DefenceOverlayLayout.merge_obstacles(obstacles, placed)
 	return _place_second_badge(second_rect, top_rect, second_obstacles, safe, placed)
 ## 放置天平 rig：中心 (mid.x, mid.y-66)，宽度 min(168, 空隙宽-16)，不越安全区、不碰牌包络与箭头。
 ## @internal
@@ -1244,15 +1220,15 @@ func _place_balance_rig(mid: Vector2, top_rect: Rect2, second_rect: Rect2, safe:
 	var left_card: Rect2 = top_rect if top_rect.get_center().x <= second_rect.get_center().x else second_rect
 	var right_card: Rect2 = second_rect if left_card == top_rect else top_rect
 	var gap: float = right_card.position.x - left_card.end.x
-	var available: float = gap - PREVIEW_BLOCK_GAP * 2.0
+	var available: float = gap - DefenceOverlayLayout.PREVIEW_BLOCK_GAP * 2.0
 	var width: float = minf(PREVIEW_BALANCE_MAX_WIDTH, available)
 	if width < PREVIEW_BALANCE_MIN_WIDTH:
 		return false
 	var rig_size: Vector2 = Vector2(width, _balance_rig.size.y)
 	var rect: Rect2 = Rect2(Vector2(mid.x, mid.y + PREVIEW_BALANCE_Y_OFFSET) - rig_size * 0.5, rig_size)
-	if not _is_rect_inside(rect, safe):
+	if not DefenceOverlayLayout.is_rect_inside(rect, safe):
 		return false
-	if _rect_hits_any(rect, obstacles, PREVIEW_BLOCK_GAP):
+	if DefenceOverlayLayout.rect_hits_any(rect, obstacles, DefenceOverlayLayout.PREVIEW_BLOCK_GAP):
 		return false
 	_balance_rig.size = rig_size
 	_balance_rig.position = rect.position
@@ -1265,10 +1241,10 @@ func _place_duel_damage_rig(mid: Vector2, safe: Rect2, obstacles: Array[Rect2], 
 		return false
 	var rect_size: Vector2 = _damage_rig.size
 	var rect: Rect2 = Rect2(Vector2(mid.x, mid.y + PREVIEW_DAMAGE_Y_OFFSET) - rect_size * 0.5, rect_size)
-	if not _is_rect_inside(rect, safe):
+	if not DefenceOverlayLayout.is_rect_inside(rect, safe):
 		return false
-	var all_obstacles: Array[Rect2] = _merge_obstacles(obstacles, placed)
-	if _rect_hits_any(rect, all_obstacles, PREVIEW_BLOCK_GAP):
+	var all_obstacles: Array[Rect2] = DefenceOverlayLayout.merge_obstacles(obstacles, placed)
+	if DefenceOverlayLayout.rect_hits_any(rect, all_obstacles, DefenceOverlayLayout.PREVIEW_BLOCK_GAP):
 		return false
 	_damage_rig.position = rect.position
 	placed.append(rect)
@@ -1278,40 +1254,21 @@ func _place_duel_damage_rig(mid: Vector2, safe: Rect2, obstacles: Array[Rect2], 
 func _place_owner_badge(safe: Rect2, obstacles: Array[Rect2], placed: Array[Rect2]) -> bool:
 	if _owner_badge == null:
 		return false
-	var all_obstacles: Array[Rect2] = _merge_obstacles(obstacles, placed)
+	var all_obstacles: Array[Rect2] = DefenceOverlayLayout.merge_obstacles(obstacles, placed)
 	var arrow_rect: Rect2 = _get_arrow_unrotated_rect()
 	var rect: Rect2 = Rect2()
 	if arrow_rect.size != Vector2.ZERO:
-		rect = _solve_owner_badge_near_arrow(arrow_rect, all_obstacles, safe)
+		rect = DefenceOverlayLayout.solve_owner_badge_near_arrow(_owner_badge.size, arrow_rect, all_obstacles, safe)
 	if rect.size == Vector2.ZERO:
 		var view_size: Vector2 = _get_view_size()
 		var hand_top_y: float = view_size.y * PREVIEW_HAND_TOP_ANCHOR_RATIO + PREVIEW_HAND_TOP_OFFSET_SUM
 		var preferred_y: float = (hand_top_y + _cached_top_card_rect.get_center().y) * 0.5
-		rect = _solve_near_rect(_owner_badge.size, Vector2(view_size.x * 0.5, preferred_y), all_obstacles, safe)
+		rect = DefenceOverlayLayout.solve_near_rect(_owner_badge.size, Vector2(view_size.x * 0.5, preferred_y), all_obstacles, safe)
 	if rect.size == Vector2.ZERO:
 		return false
 	_owner_badge.position = rect.position
 	placed.append(rect)
 	return true
-## 在压制箭头四周按 上→下→左→右 锚定归属徽标；均不可行返回零矩形由近中心扫描退化。
-## @pure
-func _solve_owner_badge_near_arrow(arrow_rect: Rect2, obstacles: Array[Rect2], safe: Rect2) -> Rect2:
-	var badge_size: Vector2 = _owner_badge.size
-	var arrow_center: Vector2 = arrow_rect.get_center()
-	var anchors: Array[Vector2] = [
-		Vector2(arrow_center.x - badge_size.x * 0.5, arrow_rect.position.y - PREVIEW_BLOCK_GAP - badge_size.y),
-		Vector2(arrow_center.x - badge_size.x * 0.5, arrow_rect.end.y + PREVIEW_BLOCK_GAP),
-		Vector2(arrow_rect.position.x - PREVIEW_BLOCK_GAP - badge_size.x, arrow_center.y - badge_size.y * 0.5),
-		Vector2(arrow_rect.end.x + PREVIEW_BLOCK_GAP, arrow_center.y - badge_size.y * 0.5),
-	]
-	for anchor_pos: Vector2 in anchors:
-		var candidate: Rect2 = Rect2(anchor_pos, badge_size)
-		if not _is_rect_inside(candidate, safe):
-			continue
-		if _rect_hits_any(candidate, obstacles, PREVIEW_BLOCK_GAP):
-			continue
-		return candidate
-	return Rect2()
 ## 同归属双牌放置 DamageRig：在次牌外侧空区，从贴近次牌处向外按步长扫描避让。
 ## @internal
 func _place_side_damage_rig(safe: Rect2, obstacles: Array[Rect2], placed: Array[Rect2]) -> bool:
@@ -1319,8 +1276,8 @@ func _place_side_damage_rig(safe: Rect2, obstacles: Array[Rect2], placed: Array[
 		return false
 	var rect_size: Vector2 = _damage_rig.size
 	var outer_right: bool = _cached_second_card_rect.get_center().x >= _cached_top_card_rect.get_center().x
-	var min_x: float = (_cached_second_card_rect.end.x + PREVIEW_BADGE_GAP_X) if outer_right else safe.position.x
-	var max_x: float = safe.end.x if outer_right else (_cached_second_card_rect.position.x - PREVIEW_BADGE_GAP_X)
+	var min_x: float = (_cached_second_card_rect.end.x + DefenceOverlayLayout.PREVIEW_BADGE_GAP_X) if outer_right else safe.position.x
+	var max_x: float = safe.end.x if outer_right else (_cached_second_card_rect.position.x - DefenceOverlayLayout.PREVIEW_BADGE_GAP_X)
 	var max_pos_x: float = max_x - rect_size.x
 	if max_pos_x < min_x:
 		return false
@@ -1330,17 +1287,17 @@ func _place_side_damage_rig(safe: Rect2, obstacles: Array[Rect2], placed: Array[
 	if max_y < min_y:
 		return false
 	var ideal_y: float = clampf(_cached_second_card_rect.get_center().y - rect_size.y * 0.5, min_y, max_y)
-	for xi in PREVIEW_LAYOUT_SCAN:
-		var x_step: float = _scan_offset(xi)
+	for xi in DefenceOverlayLayout.PREVIEW_LAYOUT_SCAN:
+		var x_step: float = DefenceOverlayLayout.scan_offset(xi)
 		var x_val: float = start_x + x_step if outer_right else start_x - x_step
 		if x_val < min_x or x_val > max_pos_x:
 			continue
-		for yi in PREVIEW_LAYOUT_SCAN:
-			var y_val: float = ideal_y + _scan_offset(yi)
+		for yi in DefenceOverlayLayout.PREVIEW_LAYOUT_SCAN:
+			var y_val: float = ideal_y + DefenceOverlayLayout.scan_offset(yi)
 			if y_val < min_y or y_val > max_y:
 				continue
 			var candidate: Rect2 = Rect2(Vector2(x_val, y_val), rect_size)
-			if _rect_hits_any(candidate, obstacles, PREVIEW_BLOCK_GAP):
+			if DefenceOverlayLayout.rect_hits_any(candidate, obstacles, DefenceOverlayLayout.PREVIEW_BLOCK_GAP):
 				continue
 			_damage_rig.position = candidate.position
 			placed.append(candidate)
@@ -1355,27 +1312,27 @@ func _place_second_badge(second_rect: Rect2, top_rect: Rect2, obstacles: Array[R
 		return true
 	var badge_size: Vector2 = _second_badge.size
 	var second_is_right: bool = second_rect.get_center().x >= top_rect.get_center().x
-	var outer_x: float = (second_rect.end.x + PREVIEW_BADGE_GAP_X) if second_is_right else (second_rect.position.x - PREVIEW_BADGE_GAP_X - badge_size.x)
-	var inner_x: float = (second_rect.position.x - PREVIEW_BADGE_GAP_X - badge_size.x) if second_is_right else (second_rect.end.x + PREVIEW_BADGE_GAP_X)
+	var outer_x: float = (second_rect.end.x + DefenceOverlayLayout.PREVIEW_BADGE_GAP_X) if second_is_right else (second_rect.position.x - DefenceOverlayLayout.PREVIEW_BADGE_GAP_X - badge_size.x)
+	var inner_x: float = (second_rect.position.x - DefenceOverlayLayout.PREVIEW_BADGE_GAP_X - badge_size.x) if second_is_right else (second_rect.end.x + DefenceOverlayLayout.PREVIEW_BADGE_GAP_X)
 	var centered_x: float = second_rect.get_center().x - badge_size.x * 0.5
 	var centered_y: float = second_rect.get_center().y - badge_size.y * 0.5
 	var anchors: Array[Vector2] = [
-		Vector2(centered_x, second_rect.position.y - PREVIEW_BADGE_GAP_X - badge_size.y),
-		Vector2(centered_x, second_rect.end.y + PREVIEW_BADGE_GAP_X),
+		Vector2(centered_x, second_rect.position.y - DefenceOverlayLayout.PREVIEW_BADGE_GAP_X - badge_size.y),
+		Vector2(centered_x, second_rect.end.y + DefenceOverlayLayout.PREVIEW_BADGE_GAP_X),
 		Vector2(outer_x, centered_y),
 		Vector2(inner_x, centered_y),
 	]
 	for anchor: Vector2 in anchors:
-		for yi in PREVIEW_LAYOUT_SCAN:
-			var y_val: float = anchor.y + _scan_offset(yi)
+		for yi in DefenceOverlayLayout.PREVIEW_LAYOUT_SCAN:
+			var y_val: float = anchor.y + DefenceOverlayLayout.scan_offset(yi)
 			if y_val < safe.position.y or y_val > safe.end.y - badge_size.y:
 				continue
-			for xi in PREVIEW_LAYOUT_SCAN:
-				var x_val: float = anchor.x + _scan_offset(xi)
+			for xi in DefenceOverlayLayout.PREVIEW_LAYOUT_SCAN:
+				var x_val: float = anchor.x + DefenceOverlayLayout.scan_offset(xi)
 				var candidate: Rect2 = Rect2(Vector2(x_val, y_val), badge_size)
-				if not _is_rect_inside(candidate, safe):
+				if not DefenceOverlayLayout.is_rect_inside(candidate, safe):
 					continue
-				if _rect_hits_any(candidate, obstacles, PREVIEW_BLOCK_GAP):
+				if DefenceOverlayLayout.rect_hits_any(candidate, obstacles, DefenceOverlayLayout.PREVIEW_BLOCK_GAP):
 					continue
 				_second_badge.position = candidate.position
 				placed.append(candidate)
@@ -1386,7 +1343,7 @@ func _place_second_badge(second_rect: Rect2, top_rect: Rect2, obstacles: Array[R
 func _place_badge(target: Control, card_rect: Rect2, prefer_right: bool, obstacles: Array[Rect2], safe: Rect2, placed: Array[Rect2]) -> bool:
 	if target == null:
 		return false
-	var rect: Rect2 = _solve_badge_rect(target.size, card_rect, prefer_right, obstacles, safe)
+	var rect: Rect2 = DefenceOverlayLayout.solve_badge_rect(target.size, card_rect, prefer_right, obstacles, safe)
 	if rect.size == Vector2.ZERO:
 		return false
 	target.position = rect.position
@@ -1394,65 +1351,6 @@ func _place_badge(target: Control, card_rect: Rect2, prefer_right: bool, obstacl
 		_top_badge_base_position = rect.position
 	placed.append(rect)
 	return true
-## 徽标外侧候选求解：左右两侧各按「竖向步进 × 横向步进」扫描安全区内的无冲突矩形。
-## @pure
-func _solve_badge_rect(rect_size: Vector2, card_rect: Rect2, prefer_right: bool, obstacles: Array[Rect2], safe: Rect2) -> Rect2:
-	var min_center_y: float = safe.position.y + rect_size.y * 0.5
-	var max_center_y: float = safe.end.y - rect_size.y * 0.5
-	if max_center_y < min_center_y:
-		return Rect2()
-	var center_y: float = clampf(card_rect.get_center().y, min_center_y, max_center_y)
-	var base_y: float = center_y - rect_size.y * 0.5
-	var side_options: Array[bool] = [prefer_right, not prefer_right]
-	for on_right: bool in side_options:
-		var base_x: float = (card_rect.end.x + PREVIEW_BADGE_GAP_X) if on_right else (card_rect.position.x - PREVIEW_BADGE_GAP_X - rect_size.x)
-		for yi in PREVIEW_LAYOUT_SCAN:
-			var y_val: float = base_y + _scan_offset(yi)
-			if y_val < safe.position.y or y_val > safe.end.y - rect_size.y:
-				continue
-			for xi in PREVIEW_LAYOUT_SCAN:
-				var x_step: float = _scan_offset(xi)
-				var x_val: float = base_x + x_step if on_right else base_x - x_step
-				var candidate: Rect2 = Rect2(Vector2(x_val, y_val), rect_size)
-				if not _is_rect_inside(candidate, safe):
-					continue
-				if _rect_hits_any(candidate, obstacles, PREVIEW_BLOCK_GAP):
-					continue
-				return candidate
-	return Rect2()
-## 以首选中心为起点、按 ±步长扫描求解不越安全区且不碰障碍的矩形（先纵向再横向）。
-## @pure
-func _solve_near_rect(rect_size: Vector2, preferred_center: Vector2, obstacles: Array[Rect2], safe: Rect2) -> Rect2:
-	var min_center_x: float = safe.position.x + rect_size.x * 0.5
-	var max_center_x: float = safe.end.x - rect_size.x * 0.5
-	var min_center_y: float = safe.position.y + rect_size.y * 0.5
-	var max_center_y: float = safe.end.y - rect_size.y * 0.5
-	if max_center_x < min_center_x or max_center_y < min_center_y:
-		return Rect2()
-	var center_x: float = clampf(preferred_center.x, min_center_x, max_center_x)
-	var center_y: float = clampf(preferred_center.y, min_center_y, max_center_y)
-	for xi in PREVIEW_LAYOUT_SCAN:
-		var x_val: float = center_x + _scan_offset(xi)
-		if x_val < min_center_x or x_val > max_center_x:
-			continue
-		for yi in PREVIEW_LAYOUT_SCAN:
-			var y_val: float = center_y + _scan_offset(yi)
-			if y_val < min_center_y or y_val > max_center_y:
-				continue
-			var candidate: Rect2 = Rect2(Vector2(x_val - rect_size.x * 0.5, y_val - rect_size.y * 0.5), rect_size)
-			if _rect_hits_any(candidate, obstacles, PREVIEW_BLOCK_GAP):
-				continue
-			return candidate
-	return Rect2()
-## 扫描步长偏移：index=0→0，1→+step，2→-step，3→+2step，4→-2step，依此类推。
-## @pure
-func _scan_offset(index: int) -> float:
-	if index == 0:
-		return 0.0
-	var half_index: float = floorf(float(index + 1) * 0.5)
-	if index % 2 == 1:
-		return half_index * PREVIEW_LAYOUT_STEP
-	return -half_index * PREVIEW_LAYOUT_STEP
 ## 随顶牌浮动位移实时更新顶层徽标位置（基于布局时的基准位置平移，不重算布局）。
 ## @internal
 func _update_top_badge_float(float_offset: float) -> void:
@@ -1506,41 +1404,12 @@ func _is_top_card_left() -> bool:
 	if _cached_second_card_rect.size == Vector2.ZERO:
 		return true
 	return _cached_top_card_rect.get_center().x <= _cached_second_card_rect.get_center().x
-## 将顶牌矩形上下各扩展浮动振幅，构成避让用浮动包络。
-## @pure
-func _expand_float_envelope(card_rect: Rect2) -> Rect2:
-	var amp: float = DefenceAnimationManager.FLOAT_AMPLITUDE
-	return Rect2(card_rect.position - Vector2(0.0, amp), card_rect.size + Vector2(0.0, amp * 2.0))
 ## 取压制箭头未旋转基准矩形（用于避让占位）。
 ## @pure
 func _get_arrow_unrotated_rect() -> Rect2:
 	if _suppression_arrow == null or not _suppression_arrow.visible:
 		return Rect2()
 	return Rect2(_suppression_arrow.position, _suppression_arrow.size)
-## 判断矩形 inner 是否完全落在 outer 内（x/y 双轴）。
-## @pure
-func _is_rect_inside(inner: Rect2, outer: Rect2) -> bool:
-	return inner.position.x >= outer.position.x and inner.end.x <= outer.end.x and inner.position.y >= outer.position.y and inner.end.y <= outer.end.y
-## 判断候选矩形是否与任意障碍矩形相交（可附加间距膨胀，间距等于 padding 的贴合不算相交）。
-## @pure
-func _rect_hits_any(candidate: Rect2, obstacles: Array[Rect2], padding: float) -> bool:
-	for rect: Rect2 in obstacles:
-		if padding > 0.0 and rect.grow(padding).intersects(candidate):
-			return true
-		if padding <= 0.0 and rect.intersects(candidate):
-			return true
-	return false
-## 解析卡牌参考尺寸（未初始化时回落默认 145×220）。
-## @pure
-func _resolve_card_size(item: RenderItem) -> Vector2:
-	if item != null and item.size.x > 0.0 and item.size.y > 0.0:
-		return item.size
-	return PREVIEW_CARD_SIZE_FALLBACK
-## 由牌心坐标、原始尺寸与预览缩放计算屏幕空间牌矩形。
-## @pure
-func _compute_card_rect(center_global: Vector2, card_size: Vector2, scale_val: float) -> Rect2:
-	var scaled_size: Vector2 = card_size * scale_val
-	return Rect2(center_global - scaled_size * 0.5, scaled_size)
 ## 计算视口尺寸（无视口时回落 1280×720）。
 ## @pure
 func _get_view_size() -> Vector2:
@@ -1548,12 +1417,6 @@ func _get_view_size() -> Vector2:
 	if viewport != null:
 		return viewport.get_visible_rect().size
 	return Vector2(1280.0, 720.0)
-## 计算避开顶部 15% 与底部 25% 禁区后的安全矩形（底边 H×0.75-8）。
-## @pure
-func _safe_vertical_bounds(view_size: Vector2) -> Rect2:
-	var top_y: float = view_size.y * PREVIEW_TOP_BAND_RATIO + PREVIEW_EDGE_MARGIN
-	var bottom_y: float = view_size.y * (1.0 - PREVIEW_BOTTOM_BAND_RATIO) - PREVIEW_EDGE_MARGIN
-	return Rect2(PREVIEW_EDGE_MARGIN, top_y, maxf(1.0, view_size.x - PREVIEW_EDGE_MARGIN * 2.0), maxf(1.0, bottom_y - top_y))
 #==signals_in==
 ## 预览状态变更回调。
 ## @signal_listener

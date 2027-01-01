@@ -2,26 +2,26 @@
 extends Modifier
 ## 被调用次数
 var calls: int = 0
-## 目标槽位容器
+## 目标句柄容器
 var container: CommandModifiers = null
-## 本轮要卸载的槽位
-var slot_to_unmount: CommandModifiers.ModifierSlot = null
+## 本轮要卸载的句柄
+var handler_to_unmount: CommandModifiers.ModifierHandler = null
 ## 本轮要追加的修饰器
 var modifier_to_mount: Modifier = null
 ## 是否在下次调用时执行增删
 var mutate_on_call: bool = false
 
-## 主处理：记录调用并在首次调用时改变容器槽位
-func process(_context: CommandContext, _state: GameState, modifier_ctx: ModifierContext, _creator: Item) -> ModifierContext:
+## 主处理：记录调用并在首次调用时改变容器句柄
+## @side_effect
+func apply(_context: CommandContext, _state: GameState, _creator: Item) -> Array[BehaviorCommand]:
 	calls += 1
 	if not mutate_on_call:
-		return modifier_ctx
+		return []
 	mutate_on_call = false
 	if container == null:
-		return modifier_ctx
-	if slot_to_unmount != null:
-		container.unmount(slot_to_unmount)
+		return []
+	if handler_to_unmount != null:
+		container.unmount(handler_to_unmount)
 	if modifier_to_mount != null:
 		container.mount(modifier_to_mount, false)
-	return modifier_ctx
-
+	return []

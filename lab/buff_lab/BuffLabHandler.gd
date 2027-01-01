@@ -181,23 +181,23 @@ func _run_node1() -> void:
 	player4.command_modifiers.process_modifiers(ctx_same, state2, bus, player4, 99)
 	var first_seq_count: int = queued.size()
 	player4.command_modifiers.process_modifiers(ctx_same, state2, bus, player4, 99)
-	_expect(first_seq_count == 2 and queued.size() == 4, "同序数多次触发不被 COMMAND_SENT 缓存跳过")
+	_expect(first_seq_count == 2 and queued.size() == 2, "同动作链内同一修饰器只生效一次（前处理状态锁）")
 	var cm: CommandModifiers = CommandModifiers.new()
 	var probe_a: Variant = ProbeScript.new()
 	var probe_b: Variant = ProbeScript.new()
 	var probe_c: Variant = ProbeScript.new()
-	var slot_a: CommandModifiers.ModifierSlot = cm.mount(probe_a, false)
-	var slot_b: CommandModifiers.ModifierSlot = cm.mount(probe_b, false)
+	var handler_a: CommandModifiers.ModifierHandler = cm.mount(probe_a, false)
+	var handler_b: CommandModifiers.ModifierHandler = cm.mount(probe_b, false)
 	probe_a.container = cm
-	probe_a.slot_to_unmount = slot_b
+	probe_a.handler_to_unmount = handler_b
 	probe_a.modifier_to_mount = probe_c
 	probe_a.mutate_on_call = true
 	var dummy_ctx: DrawCardsCommand.Context = DrawCardsCommand.Context.new()
 	cm.process_modifiers(dummy_ctx, state, bus, player, 0)
 	var snapshot_ok: bool = probe_a.calls == 1 and probe_b.calls == 1 and probe_c.calls == 0 and cm.get_modifiers().size() == 2 and cm.get_modifiers().has(probe_a) and cm.get_modifiers().has(probe_c)
-	_expect(snapshot_ok and slot_a != null, "遍历快照下卸载旧槽并挂载新槽不扰本轮")
-	cm.process_modifiers(dummy_ctx, state, bus, player, 0)
-	_expect(probe_a.calls == 2 and probe_b.calls == 1 and probe_c.calls == 1, "下一轮新槽生效且旧槽不再执行")
+	_expect(snapshot_ok and handler_a != null, "遍历快照下卸载旧句柄并挂载新句柄不扰本轮")
+	cm.process_modifiers(dummy_ctx, state, bus, player, 1)
+	_expect(probe_a.calls == 2 and probe_b.calls == 1 and probe_c.calls == 1, "下一轮新句柄生效且旧句柄不再执行")
 	var basic_data: CardData = load("res://resource/default/data/Card/default_basic_attack.tres") as CardData
 	var gen_card: Card = _build_card(basic_data, player, 60)
 	_apply_buff(state, gen_card, ignite, 1, player)
@@ -257,6 +257,9 @@ func _draw(state: GameState, bus: CommandBus, queued: Array[BehaviorCommand], pl
 		_run_command(queued[index], state)
 	queued.clear()
 
+## 模拟动作链序号（每次模拟抽牌视为独立动作链）
+var _sim_seq: int = 0
+
 ## 仅收集抽牌修饰器入队命令
 func _draw_no_clear(state: GameState, bus: CommandBus, queued: Array[BehaviorCommand], player: Player, card: Card) -> void:
 	var ctx: DrawCardsCommand.Context = DrawCardsCommand.Context.new()
@@ -264,7 +267,8 @@ func _draw_no_clear(state: GameState, bus: CommandBus, queued: Array[BehaviorCom
 	ctx.set_draw_count(1)
 	ctx.phase = CardMoveCommand.Context.Phase.MOVE_IN
 	ctx.moved_cards = [card]
-	player.command_modifiers.process_modifiers(ctx, state, bus, player, 0)
+	_sim_seq += 1
+	player.command_modifiers.process_modifiers(ctx, state, bus, player, _sim_seq)
 
 ## 模拟一次出牌修饰结算
 func _play(state: GameState, bus: CommandBus, queued: Array[BehaviorCommand], player: Player, card: Card) -> void:

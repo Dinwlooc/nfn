@@ -12,16 +12,15 @@ extends Modifier
 
 ## 出牌阶段：造成点燃伤害并驱散点燃
 ## @side_effect
-func process(ctx: CommandContext, state: GameState, modifier_ctx: ModifierContext, creator: Item) -> ModifierContext:
-	if RuleModifierRuntime.should_skip(modifier_ctx):
-		return modifier_ctx
+func apply(ctx: CommandContext, state: GameState, creator: Item) -> Array[BehaviorCommand]:
+	var commands: Array[BehaviorCommand] = []
 	if not RuleModifierTiming.is_play(ctx, creator):
-		return modifier_ctx
+		return commands
 	if not (creator is Card):
-		return modifier_ctx.set_error(ModifierContext.ERR_INVALID_TARGET)
+		return commands
 	var manager: BuffManager = state.buff_manager
 	if not manager.should_execute_effect(creator, ignite_key):
-		return modifier_ctx
+		return commands
 	var card: Card = creator as Card
 	card.add_damage_tag(high_temp_tag)
 	var owner: Player = card.get_player()
@@ -30,6 +29,6 @@ func process(ctx: CommandContext, state: GameState, modifier_ctx: ModifierContex
 		damage_cmd.add_source_item(card)
 		damage_cmd.add_damage_tag(high_temp_tag)
 		damage_cmd.add_damage_tag(no_source_tag)
-		_send_command(damage_cmd, modifier_ctx)
-	_send_command(BuffApi.build_dispel_buff(creator, ignite_key), modifier_ctx)
-	return modifier_ctx
+		commands.append(damage_cmd)
+	commands.append(BuffApi.build_dispel_buff(creator, ignite_key))
+	return commands

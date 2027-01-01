@@ -1,6 +1,10 @@
 ## 通用 Buff 显示条：底部锚定、可折叠/向上展开的固定槽位网格；显示徽章底板、缩略图、层数角标、悬停详情与差量动效。
 extends Control
 class_name BuffBar
+## 槽位视图构建与文本解析脚本（槽位样式、布局几何与文本解析）
+const BuffSlotView = preload("buffSlotView.gd")
+## 槽位子场景（底板/图标/兜底字符/层数角标的结构与脚本）
+const BuffSlotScene: PackedScene = preload("res://core/Class/Face/RenderFace/buff_slot.tscn")
 
 #==consts==
 ## 单个缩略图槽位边长
@@ -14,23 +18,6 @@ class_name BuffBar
 ## 槽位角标字号
 @export var count_font_size: int = 8
 
-## 槽位默认深黑底色
-const SLOT_BG_COLOR: Color = Color(0.06, 0.04, 0.06, 0.90)
-## 槽位默认细边框强调色
-const DEFAULT_BORDER_COLOR: Color = Color("#6E82A0")
-## 按 Buff 键映射的危险态细边框色
-const BUFF_BORDER_COLORS: Dictionary[StringName, Color] = {
-	&"burn": Color("#E84A18"),
-	&"ignite": Color("#FFB82E"),
-}
-## 槽位圆角半径
-const SLOT_CORNER_RADIUS: int = 3
-## 槽位边框宽度
-const SLOT_BORDER_WIDTH: int = 1
-## 槽位暗阴影颜色
-const SLOT_SHADOW_COLOR: Color = Color(0.0, 0.0, 0.0, 0.65)
-## 槽位暗阴影尺寸
-const SLOT_SHADOW_SIZE: int = 2
 ## 溢出槽位深蓝黑底色
 const OVERFLOW_BG_COLOR: Color = Color(0.08, 0.11, 0.17, 0.94)
 ## 溢出槽位冷青灰边框色
@@ -699,69 +686,20 @@ func _ensure_slot_count(slots_count: int) -> void:
 	while _slots.size() < slots_count:
 		_make_slot()
 
-## 创建单个槽位（Panel 底板、内缩线性过滤图标、角标与兜底字符）
+## 创建单个槽位（实例化 buff_slot 子场景并按导出尺寸装配）
 ## @factory
 func _make_slot() -> Control:
 	var slot_index: int = _slots.size()
-	var slot: Control = Control.new()
-	slot.custom_minimum_size = Vector2(icon_size, icon_size)
-	slot.size = Vector2(icon_size, icon_size)
-	slot.pivot_offset = Vector2(icon_size, icon_size) * 0.5
-	slot.mouse_filter = Control.MOUSE_FILTER_PASS
-	slot.clip_contents = false
-
-	var bg: Panel = Panel.new()
-	bg.name = "Bg"
-	bg.position = Vector2.ZERO
-	bg.size = Vector2(icon_size, icon_size)
-	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var style: StyleBoxFlat = _make_slot_style(SLOT_BG_COLOR, DEFAULT_BORDER_COLOR)
-	bg.add_theme_stylebox_override(&"panel", style)
-	slot.add_child(bg)
-
-	var icon: TextureRect = TextureRect.new()
-	icon.name = "Icon"
-	var inner_size: float = maxf(icon_size - 2.0, 1.0)
-	icon.position = Vector2(1.0, 1.0)
-	icon.size = Vector2(inner_size, inner_size)
-	icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	slot.add_child(icon)
-
-	var fallback_label: Label = Label.new()
-	fallback_label.name = "Fallback"
-	fallback_label.position = Vector2.ZERO
-	fallback_label.size = Vector2(icon_size, icon_size)
-	fallback_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	fallback_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	fallback_label.add_theme_font_size_override(&"font_size", count_font_size)
-	fallback_label.add_theme_color_override(&"font_color", Color(1.0, 0.96, 0.86, 1.0))
-	fallback_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	slot.add_child(fallback_label)
-
-	var count_label: Label = Label.new()
-	count_label.name = "Count"
-	count_label.position = Vector2(0.0, icon_size * 0.25)
-	count_label.size = Vector2(icon_size + 2.0, icon_size * 0.75 + 2.0)
-	count_label.pivot_offset = count_label.size * 0.75
-	count_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	count_label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
-	count_label.add_theme_font_size_override(&"font_size", count_font_size)
-	count_label.add_theme_color_override(&"font_color", Color(1.0, 1.0, 1.0, 1.0))
-	count_label.add_theme_color_override(&"font_outline_color", Color(0.0, 0.0, 0.0, 0.95))
-	count_label.add_theme_constant_override(&"outline_size", 2)
-	count_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	slot.add_child(count_label)
-
+	var slot: Control = BuffSlotScene.instantiate() as Control
+	slot.call(&"apply_layout", icon_size, count_font_size)
+	var style: StyleBoxFlat = _make_slot_style(BuffSlotView.SLOT_BG_COLOR, BuffSlotView.DEFAULT_BORDER_COLOR)
+	slot.call(&"apply_style", style)
 	slot.mouse_entered.connect(func() -> void: _on_slot_mouse_entered(slot_index))
 	slot.mouse_exited.connect(func() -> void: _on_slot_mouse_exited(slot_index))
-
 	add_child(slot)
 	_slots.append(slot)
 	_slot_styles.append(style)
-	_slot_base_borders.append(DEFAULT_BORDER_COLOR)
+	_slot_base_borders.append(BuffSlotView.DEFAULT_BORDER_COLOR)
 	_slot_buff_keys.append(&"")
 	_slot_is_overflow.append(false)
 	return slot
@@ -769,14 +707,7 @@ func _make_slot() -> Control:
 ## 创建独立的槽位 StyleBoxFlat
 ## @factory
 func _make_slot_style(bg_color: Color, border_color: Color) -> StyleBoxFlat:
-	var style: StyleBoxFlat = StyleBoxFlat.new()
-	style.bg_color = bg_color
-	style.border_color = border_color
-	style.set_border_width_all(SLOT_BORDER_WIDTH)
-	style.set_corner_radius_all(SLOT_CORNER_RADIUS)
-	style.shadow_color = SLOT_SHADOW_COLOR
-	style.shadow_size = SLOT_SHADOW_SIZE
-	return style
+	return BuffSlotView.make_slot_style(bg_color, border_color)
 
 ## 按底行起始、向上生长的网格放置槽位
 ## @internal
@@ -787,26 +718,17 @@ func _place_slot(slot: Control, index: int) -> void:
 ## 计算槽位在指定容器高度下的局部坐标
 ## @pure
 func _calc_slot_pos_in_height(index: int, container_height: float) -> Vector2:
-	var cols: int = maxi(columns, 1)
-	var col: int = index % cols
-	var row_from_bottom: int = index / cols
-	return Vector2(
-		col * (icon_size + icon_gap),
-		container_height - icon_size - row_from_bottom * (icon_size + icon_gap)
-	)
+	return BuffSlotView.calc_slot_pos_in_height(index, container_height, columns, icon_size, icon_gap)
 
 ## 按行数计算容器高度
 ## @pure
 func _compute_height_for_rows(rows: int) -> float:
-	if rows <= 0:
-		return 0.0
-	return rows * icon_size + maxi(rows - 1, 0) * icon_gap
+	return BuffSlotView.compute_height_for_rows(rows, icon_size, icon_gap)
 
 ## 计算容器固定列宽
 ## @pure
 func _compute_width() -> float:
-	var cols: int = maxi(columns, 1)
-	return cols * icon_size + maxi(cols - 1, 0) * icon_gap
+	return BuffSlotView.compute_width(columns, icon_size, icon_gap)
 
 ## 按槽位数更新尺寸并保持底边不动
 ## @internal
@@ -829,7 +751,7 @@ func _apply_buff_slot(index: int, slot: Control, pack: BuffPack) -> void:
 	var fallback: Label = slot.get_node(^"Fallback") as Label
 	var count_label: Label = slot.get_node(^"Count") as Label
 	var border_color: Color = _get_border_color(pack.buff)
-	style.bg_color = SLOT_BG_COLOR
+	style.bg_color = BuffSlotView.SLOT_BG_COLOR
 	style.border_color = border_color.lerp(Color.WHITE, HOVER_BORDER_BRIGHTEN) if _hovered_slots.has(index) else border_color
 	_slot_base_borders[index] = border_color
 	_slot_buff_keys[index] = pack.buff
@@ -880,7 +802,7 @@ func _apply_exit_snapshot(index: int, slot: Control, entry: Dictionary) -> void:
 	var fallback: Label = slot.get_node(^"Fallback") as Label
 	var count_label: Label = slot.get_node(^"Count") as Label
 	var border_color: Color = _get_border_color(buff_key)
-	style.bg_color = SLOT_BG_COLOR
+	style.bg_color = BuffSlotView.SLOT_BG_COLOR
 	style.border_color = border_color
 	_slot_base_borders[index] = border_color
 	_slot_buff_keys[index] = buff_key
@@ -1007,17 +929,11 @@ func _reset_idle_visuals() -> void:
 ## 格式化层数角标文本（<=1 隐藏，>=99 显示 "99+"）
 ## @pure
 func _format_stack_text(stack_count: int) -> String:
-	if stack_count <= 1:
-		return ""
-	if stack_count >= 99:
-		return "99+"
-	return str(stack_count)
-
+	return BuffSlotView.format_stack_text(stack_count)
 ## 取 Buff 键对应的细边框强调色
 ## @pure
 func _get_border_color(buff_key: StringName) -> Color:
-	return BUFF_BORDER_COLORS.get(buff_key, DEFAULT_BORDER_COLOR)
-
+	return BuffSlotView.get_border_color(buff_key)
 ## 取 Buff 键对应的缩略图贴图（未配置或加载失败返回 null）
 ## @nullable_pure
 func _get_icon_texture(buff_key: StringName) -> Texture2D:
@@ -1033,36 +949,12 @@ func _get_icon_texture(buff_key: StringName) -> Texture2D:
 ## 取缺省图标上显示的简短字符
 ## @pure
 func _get_short_label(pack: BuffPack) -> String:
-	var display_name: String = _get_display_name(pack)
-	if display_name.is_empty():
-		return "?"
-	return display_name.substr(0, 1)
-
+	return BuffSlotView.get_short_label(pack)
 ## 取本地化显示名（缺失时回落 Buff 键）
 ## @pure
 func _get_display_name(pack: BuffPack) -> String:
-	var raw_name: Variant = pack.render_values.get(BuffRenderKeys.NAME, &"")
-	var name_key: StringName = StringName(str(raw_name)) if raw_name != null else &""
-	if name_key == &"":
-		return String(pack.buff)
-	var translated: String = GlobalConfig.get_translation(name_key)
-	if translated.is_empty() or translated == String(name_key):
-		return String(pack.buff)
-	return translated
-
+	return BuffSlotView.get_display_name(pack)
 ## 组装单条 Buff 的悬停文本：名称、层数与描述
 ## @pure
 func _build_tooltip(pack: BuffPack) -> String:
-	var title: String = _get_display_name(pack)
-	if pack.stack_count > 1:
-		title += " ×" + str(pack.stack_count)
-	var raw_desc: Variant = pack.render_values.get(BuffRenderKeys.DESCRIPTION, &"")
-	var desc_key: StringName = StringName(str(raw_desc)) if raw_desc != null else &""
-	var description: String = ""
-	if desc_key != &"":
-		description = GlobalConfig.get_translation(desc_key)
-		if description == String(desc_key):
-			description = ""
-	if description.is_empty():
-		return title
-	return title + "\n" + description
+	return BuffSlotView.build_tooltip(pack)

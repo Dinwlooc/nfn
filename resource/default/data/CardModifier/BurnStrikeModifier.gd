@@ -10,22 +10,21 @@ extends Modifier
 
 ## 结算阶段：伤害阶段附加高温标签，效果阶段对守方施加燃烧
 ## @side_effect
-func process(ctx: CommandContext, state: GameState, modifier_ctx: ModifierContext, creator: Item) -> ModifierContext:
-	if RuleModifierRuntime.should_skip(modifier_ctx):
-		return modifier_ctx
+func apply(ctx: CommandContext, _state: GameState, creator: Item) -> Array[BehaviorCommand]:
+	var commands: Array[BehaviorCommand] = []
 	if not (creator is Card):
-		return modifier_ctx.set_error(ModifierContext.ERR_INVALID_TARGET)
+		return commands
 	if RuleModifierTiming.is_settle_damage(ctx, creator):
 		var damage_ctx: SettleCommand.Context = ctx as SettleCommand.Context
 		damage_ctx.add_damage_tag(high_temp_tag)
-		return modifier_ctx
+		return commands
 	if not RuleModifierTiming.is_settle_effect(ctx, creator):
-		return modifier_ctx
+		return commands
 	var effect_ctx: SettleCommand.Context = ctx as SettleCommand.Context
 	var defender: Player = effect_ctx.defensive_area.get_player()
 	var burn_data: BuffData = GlobalConfig.load_resource(&"buffs", burn_key) as BuffData
 	if not burn_data:
-		return modifier_ctx
+		return commands
 	var owner_player: Player = (creator as Card).get_player()
-	_send_command(BuffApi.build_apply_buff(defender, burn_data, burn_stacks, creator as Card, owner_player), modifier_ctx)
-	return modifier_ctx
+	commands.append(BuffApi.build_apply_buff(defender, burn_data, burn_stacks, creator as Card, owner_player))
+	return commands
